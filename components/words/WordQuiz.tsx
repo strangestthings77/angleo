@@ -10,9 +10,21 @@ import {
   splitGloss,
 } from '@/lib/dictionary-terms';
 import { createClient } from '@/lib/supabase/client';
+import { plural } from '@/lib/blog';
+import { percentLabel } from '@/lib/mastery';
 import { ALL, categoryOptions, inCategory } from '@/lib/word-categories';
+import { pickRound, ROUND_SIZE, shuffle } from '@/lib/word-round';
 import { announceStatus, usePractice, useRated } from '@/components/progress/usePractice';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  CloseIcon,
+  RepeatIcon,
+} from '@/components/ui/Icon';
+import { backButton, inkButton, repeatButton } from './buttons';
 import { CategoryFilter } from './CategoryFilter';
+import { setAskedWords, useAskedWords } from './useAskedWords';
 
 type Round = { queue: Word[] };
 type Phase =
@@ -30,22 +42,10 @@ type Phase =
 
 type Score = Record<number, boolean>; // word id → counted as known
 
-function shuffle<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-const button =
-  'inline-flex h-12 items-center justify-center rounded-full px-6 text-sm font-medium transition-[background-color,border-color,scale] duration-200 ease-out active:scale-97 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent';
-const primary = `${button} bg-foreground text-background hover:bg-foreground/85`;
-const secondary = `${button} border border-foreground/20 text-foreground hover:border-foreground/60`;
-
 /**
- * PL → EN typing test over the student's words (all, or one category), in random order: the
+ * PL → EN typing test over the student's words (all, or one category), in random rounds of
+ * up to 30 — words not asked yet first (remembered in this browser, `useAskedWords`), so rounds go
+ * through the whole list and the start shows "Sprawdzone: N z M". The
  * Polish meaning is shown, the student types the English word. Another English word that means
  * the same (one of their own words, or from the dictionary) counts as "other". The score stays in
  * the browser; a right answer (or "Miałem(-am) rację") marks the word "Umiem", like in Nauka,
@@ -64,6 +64,10 @@ export function WordQuiz({ words }: { words: Word[] }) {
   const options = categoryOptions(words);
   const selected = options.find((o) => o.key === category);
   const pool = inCategory(words, selected ? category : ALL);
+  // Words asked before (kept in this browser) — the next round takes others first.
+  const asked = useAskedWords();
+  const askedHere = pool.filter((w) => asked.has(w.id)).length;
+  const roundSize = Math.min(ROUND_SIZE, pool.length);
 
   if (words.length === 0) {
     return (
@@ -85,9 +89,24 @@ export function WordQuiz({ words }: { words: Word[] }) {
       });
   }
 
-  function start(pool: Word[]) {
+  function start(queue: Word[]) {
     setScore({});
-    setPhase({ name: 'ask', queue: shuffle(pool), index: 0 });
+    setPhase({ name: 'ask', queue: shuffle(queue), index: 0 });
+  }
+
+  function startRound() {
+    const fresh = pool.filter((w) => !asked.has(w.id));
+    // Every word here asked already → start this list over (other categories keep their count).
+    const restart = fresh.length === 0;
+    const round = restart
+      ? pickRound(pool, [])
+      : pickRound(
+          fresh,
+          pool.filter((w) => asked.has(w.id)),
+        );
+    const kept = restart ? [...asked].filter((id) => !pool.some((w) => w.id === id)) : asked;
+    setAskedWords(new Set([...kept, ...round.map((w) => w.id)]));
+    start(round);
   }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -148,22 +167,57 @@ export function WordQuiz({ words }: { words: Word[] }) {
 
   if (phase.name === 'start') {
     return (
-      <div className="flex flex-col items-start gap-6 rounded-3xl border border-border bg-surface p-8 sm:p-10">
+      <div className="flex w-full flex-col gap-8 rounded-3xl border border-border bg-surface p-6 sm:p-10">
         <div className="flex flex-col gap-2">
-          <p className="font-serif text-title tracking-display text-foreground">
-            Sprawdź, ile pamiętasz
+          <p className="font-serif text-display-sm tracking-display text-foreground">
+            Sprawdzian <em className="text-accent">ze słówek</em>
           </p>
           <p className="max-w-lg text-sm/6 text-foreground-muted">
-            Zobaczysz polskie słówko — wpisz je po angielsku. Wielkie litery, „to” przed
+            Zobaczysz słówko po polsku — wpisz je po angielsku. Wielkie litery, „to” przed
             czasownikiem i drobne literówki nie są problemem.
           </p>
         </div>
-        {options.length > 0 && (
-          <CategoryFilter options={options} value={selected?.key ?? ALL} onChange={setCategory} />
-        )}
-        <button type="button" className={primary} onClick={() => start(pool)}>
-          Zacznij test · {pool.length}
-        </button>
+        <div className="flex flex-col gap-5 rounded-2xl bg-surface-muted p-5">
+          {options.length > 0 && (
+            <CategoryFilter options={options} value={selected?.key ?? ALL} onChange={setCategory} />
+          )}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+              <p className="text-sm text-foreground-muted tabular-nums">
+                Sprawdzone:{' '}
+                <span className="font-medium text-foreground">
+                  {askedHere} z {plural(pool.length, ['słówka', 'słówek', 'słówek'])}
+                </span>
+              </p>
+              <p className="font-serif text-display-sm leading-none tracking-display text-foreground tabular-nums">
+                {percentLabel(askedHere, pool.length)}
+              </p>
+            </div>
+            <div
+              role="progressbar"
+              aria-label={`Sprawdzone słówka: ${askedHere} z ${pool.length}`}
+              aria-valuemin={0}
+              aria-valuemax={pool.length}
+              aria-valuenow={askedHere}
+              className="h-2.5 overflow-hidden rounded-full bg-background"
+            >
+              <span
+                className="block h-full origin-left rounded-full bg-accent transition-transform duration-500 ease-out-soft"
+                style={{ transform: `scaleX(${pool.length ? askedHere / pool.length : 0})` }}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <button type="button" className={inkButton} onClick={startRound}>
+            Zacznij test · {plural(roundSize, ['słówko', 'słówka', 'słówek'])}
+          </button>
+          {pool.length > ROUND_SIZE && (
+            <p className="text-center text-xs text-foreground-muted">
+              Losowo {ROUND_SIZE} z {pool.length} — każda kolejna runda bierze następne.
+            </p>
+          )}
+        </div>
       </div>
     );
   }
@@ -172,153 +226,248 @@ export function WordQuiz({ words }: { words: Word[] }) {
     const known = phase.queue.filter((w) => score[w.id]).length;
     const missed = phase.queue.filter((w) => !score[w.id]);
     return (
-      <div className="flex animate-fade flex-col items-start gap-6 rounded-3xl border border-border bg-surface p-8 sm:p-10">
-        <p className="text-xs font-medium tracking-eyebrow text-accent uppercase">
-          Wynik{selected && selected.key !== ALL && ` · ${selected.label}`}
-        </p>
-        <p className="font-serif text-display-md leading-none tracking-display text-foreground tabular-nums">
-          {known} / {phase.queue.length}
-        </p>
-        {missed.length > 0 && (
-          <ul className="flex flex-col gap-1 text-sm text-foreground-muted">
-            {missed.map((w) => (
-              <li key={w.id}>
-                <span className="text-foreground">{w.term}</span> — {w.translation}
-              </li>
-            ))}
-          </ul>
+      <div className="flex w-full animate-fade flex-col items-center gap-6 rounded-3xl border border-border bg-surface p-8 text-center sm:p-12">
+        {missed.length === 0 && (
+          <span className="flex size-14 animate-pop items-center justify-center rounded-full bg-success/10 text-success">
+            <CheckIcon size={28} />
+          </span>
         )}
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-medium tracking-eyebrow text-accent uppercase">
+            Wynik{selected && selected.key !== ALL && ` · ${selected.label}`}
+          </p>
+          <p className="font-serif text-display-md leading-none tracking-display text-foreground tabular-nums">
+            {known} / {phase.queue.length}
+          </p>
+          <p className="text-sm text-foreground-muted">
+            {missed.length === 0
+              ? 'Wszystko dobrze!'
+              : `Do poprawki: ${plural(missed.length, ['słówko', 'słówka', 'słówek'])}.`}
+          </p>
+        </div>
+        <div className="flex w-full flex-col items-center gap-3 sm:flex-row sm:justify-center">
           {missed.length > 0 && (
-            <button type="button" className={primary} onClick={() => start(missed)}>
+            <button
+              type="button"
+              className={`${inkButton} sm:w-auto`}
+              onClick={() => start(missed)}
+            >
+              <RepeatIcon size={18} />
               Powtórz błędne · {missed.length}
             </button>
           )}
           <button
             type="button"
-            className={missed.length > 0 ? secondary : primary}
-            onClick={() => start(pool)}
+            className={`${missed.length > 0 ? repeatButton : inkButton} sm:w-auto`}
+            onClick={startRound}
           >
-            Nowy test
+            {pool.length > ROUND_SIZE ? `Następne ${roundSize}` : 'Nowy test'}
           </button>
-          {options.length > 0 && (
-            <button type="button" className={secondary} onClick={() => setPhase({ name: 'start' })}>
-              Zmień kategorię
-            </button>
-          )}
         </div>
+        {options.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setPhase({ name: 'start' })}
+            className="inline-flex min-h-11 items-center rounded-full px-4 text-sm text-foreground-muted transition-colors duration-150 hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            Zmień kategorię
+          </button>
+        )}
+        {missed.length > 0 && (
+          <ul className="flex w-full max-w-lg flex-col divide-y divide-border rounded-2xl bg-surface-muted px-5 py-2 text-left text-sm">
+            {missed.map((w) => (
+              <li key={w.id} className="flex flex-wrap justify-between gap-x-4 py-2">
+                <span className="font-medium text-foreground">{w.term}</span>
+                <span className="text-foreground-muted">{w.translation}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     );
   }
 
   const word = phase.queue[phase.index];
   const feedback = phase.name === 'feedback' ? phase : null;
+  const right = feedback ? feedback.verdict.result !== 'wrong' : false;
+  const done = phase.index + (feedback ? 1 : 0);
   const [prompt, ...alsoMeans] = word.translation.split(/\s*[/;]\s*/).filter(Boolean);
 
   return (
-    <div className="flex flex-col gap-6 rounded-3xl border border-border bg-surface p-6 sm:p-10">
-      <div className="flex items-center justify-between gap-4 text-xs text-foreground-muted tabular-nums">
-        <span>
-          {selected && selected.key !== ALL && `${selected.label} · `}
-          {phase.index + 1} / {phase.queue.length}
-        </span>
-        <span className="h-1 flex-1 overflow-hidden rounded-full bg-surface-muted">
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={() => setPhase({ name: 'start' })} className={backButton}>
+          <ArrowLeftIcon size={16} />
+          Wróć
+        </button>
+        <div
+          role="progressbar"
+          aria-label="Postęp testu"
+          aria-valuemin={0}
+          aria-valuemax={phase.queue.length}
+          aria-valuenow={done}
+          className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted"
+        >
           <span
-            className="block h-full origin-left rounded-full bg-accent transition-transform duration-300 ease-out-soft"
-            style={{
-              transform: `scaleX(${(phase.index + (feedback ? 1 : 0)) / phase.queue.length})`,
-            }}
+            className="block h-full origin-left rounded-full bg-accent transition-transform duration-500 ease-out-soft"
+            style={{ transform: `scaleX(${done / phase.queue.length})` }}
           />
+        </div>
+        <span className="text-sm font-medium text-foreground-muted tabular-nums">
+          {phase.index + 1}/{phase.queue.length}
         </span>
       </div>
 
-      {/* The Polish meaning: the first one large, alternatives small. The English example would
-          give the answer away, so it shows only after answering. */}
-      <div key={word.id} className="flex animate-fade flex-col gap-2">
-        <span className="text-xs font-medium tracking-eyebrow text-foreground-muted uppercase">
-          Po polsku
-        </span>
-        <p className="font-serif text-display-sm tracking-display text-foreground">{prompt}</p>
-        {alsoMeans.length > 0 && (
-          <p className="text-sm text-foreground-muted">także: {alsoMeans.join(', ')}</p>
-        )}
-      </div>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        {/* Side by side from md up: question left, answer right; stacked on phones. */}
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* Question — Polish: the first meaning large, alternatives small. The English example
+              would give the answer away, so it shows only after answering. */}
+          <div
+            key={`q-${word.id}-${phase.index}`}
+            className="flex min-h-40 animate-fade flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-surface px-6 py-10 text-center md:min-h-80"
+          >
+            <span className="text-xs font-medium tracking-eyebrow text-foreground-muted uppercase">
+              Po polsku
+            </span>
+            <span className="text-3xl font-semibold tracking-tight text-balance text-foreground md:text-4xl">
+              {prompt}
+            </span>
+            {alsoMeans.length > 0 && (
+              <span className="max-w-sm text-sm/6 text-balance text-foreground-muted">
+                także: {alsoMeans.join(', ')}
+              </span>
+            )}
+          </div>
 
-      {!feedback ? (
-        <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row">
-          <label className="sr-only" htmlFor="quiz-answer">
-            Po angielsku
-          </label>
-          <input
-            ref={input}
-            id="quiz-answer"
-            name="answer"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            autoFocus
-            placeholder="Wpisz po angielsku…"
-            className="h-12 flex-1 rounded-xl border border-border bg-background px-4 text-base text-foreground focus:border-foreground focus:outline-none"
-          />
-          <button type="submit" className={primary} disabled={checking}>
-            {checking ? 'Sprawdzam…' : 'Sprawdź'}
-          </button>
-        </form>
-      ) : (
-        <div className="flex animate-fade flex-col gap-4">
-          <p
-            role="status"
-            className={`rounded-xl px-4 py-3 text-sm ${
-              feedback.verdict.result === 'wrong'
-                ? 'border border-accent/30 bg-accent/5 text-foreground'
-                : 'bg-surface-muted text-foreground'
+          {/* Answer — typed in English; after "Sprawdź" the verdict and the lesson's word. */}
+          <div
+            className={`relative flex min-h-44 flex-col items-center justify-center gap-3 rounded-3xl border px-6 py-10 text-center transition-[background-color,border-color] duration-300 ease-out md:min-h-80 ${
+              !feedback
+                ? 'border-transparent bg-surface-muted'
+                : right
+                  ? 'border-success/50 bg-surface'
+                  : 'border-danger/40 bg-surface'
             }`}
           >
-            {feedback.verdict.result === 'correct' && <strong>Dobrze! </strong>}
-            {feedback.verdict.result === 'almost' && (
-              <strong>Prawie dobrze — zaliczamy to. </strong>
-            )}
-            {feedback.verdict.result === 'form' && (
-              <strong>Dobrze, tylko w innej formie — zaliczamy to. </strong>
-            )}
-            {feedback.verdict.result === 'other' && (
-              <strong>
-                „{feedback.verdict.matched}” też tak się mówi — zaliczamy to, ale na lekcji było
-                inne słówko.{' '}
-              </strong>
-            )}
-            {feedback.verdict.result === 'wrong' && (
-              <strong>{feedback.typed.trim() ? 'Nie tym razem. ' : 'Bez odpowiedzi. '}</strong>
-            )}
-            {feedback.verdict.result === 'other' ? 'Z lekcji: ' : 'Poprawnie: '}
-            <span className="font-medium">{feedback.verdict.expected}</span>
-          </p>
-          {word.example && (
-            <p className="-mt-1 text-sm text-foreground-muted italic">{word.example}</p>
-          )}
-          {feedback.fromDictionary && (
-            <a
-              href={DICTIONARY_CREDIT_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="-mt-2 text-xs text-foreground-muted hover:text-foreground"
+            <label
+              htmlFor="quiz-answer"
+              className="text-xs font-medium tracking-eyebrow text-foreground-muted uppercase"
             >
-              {DICTIONARY_CREDIT}
-            </a>
-          )}
-          <div className="flex flex-wrap gap-3">
-            <button type="button" className={primary} onClick={() => next()} autoFocus>
-              {phase.index + 1 < phase.queue.length ? 'Dalej' : 'Zobacz wynik'}
-            </button>
-            {feedback.verdict.result === 'wrong' && feedback.typed.trim() && (
-              <button type="button" className={secondary} onClick={overrule}>
-                Miałem(-am) rację
-              </button>
+              Po angielsku
+            </label>
+            {!feedback ? (
+              <input
+                key={`a-${word.id}-${phase.index}`}
+                ref={input}
+                id="quiz-answer"
+                name="answer"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                autoFocus
+                placeholder="wpisz tutaj…"
+                className="w-full max-w-sm border-b border-foreground/25 bg-transparent pb-2 text-center text-2xl font-semibold tracking-tight text-foreground transition-colors duration-200 placeholder:text-foreground/30 focus:border-foreground focus:outline-none md:text-3xl"
+              />
+            ) : (
+              <Feedback feedback={feedback} example={word.example} />
             )}
           </div>
         </div>
-      )}
+
+        {!feedback ? (
+          <button type="submit" className={`${inkButton} mt-2`} disabled={checking}>
+            {checking ? 'Sprawdzam…' : 'Sprawdź'}
+          </button>
+        ) : (
+          <div
+            className={`mt-2 grid animate-fade gap-3 ${
+              !right && feedback.typed.trim() ? 'grid-cols-2' : ''
+            }`}
+          >
+            {!right && feedback.typed.trim() && (
+              <button type="button" className={repeatButton} onClick={overrule}>
+                <CheckIcon size={18} className="hidden sm:block" />
+                Miałem(-am) rację
+              </button>
+            )}
+            <button type="button" className={inkButton} onClick={() => next()} autoFocus>
+              {phase.index + 1 < phase.queue.length ? 'Dalej' : 'Zobacz wynik'}
+              <ArrowRightIcon size={18} />
+            </button>
+          </div>
+        )}
+      </form>
     </div>
+  );
+}
+
+/** Said above the lesson's word — none when simply right: the big tick says it. */
+const HEADLINE: Record<Verdict['result'], string | null> = {
+  correct: null,
+  almost: 'Prawie dobrze — zaliczamy to',
+  form: 'Dobrze, tylko w innej formie — zaliczamy to',
+  other: 'Też tak się mówi — zaliczamy to. Na lekcji było:',
+  wrong: 'Poprawnie:',
+};
+
+/**
+ * The answer box after "Sprawdź": a big tick (counted) or red cross (not) in its top-right
+ * corner, the lesson's word, what was typed, the example.
+ */
+function Feedback({
+  feedback,
+  example,
+}: {
+  feedback: { typed: string; verdict: Verdict; fromDictionary: boolean };
+  example: string | null;
+}) {
+  const { verdict } = feedback;
+  const typed = feedback.typed.trim();
+  const right = verdict.result !== 'wrong';
+  const headline = HEADLINE[verdict.result];
+  return (
+    <>
+      <span
+        role="status"
+        className={`absolute top-4 right-4 grid size-12 animate-pop place-items-center rounded-full text-background sm:top-5 sm:right-5 sm:size-14 ${
+          right ? 'bg-success' : 'bg-danger'
+        }`}
+      >
+        <span className="sr-only">{right ? 'Dobrze' : 'Źle'}</span>
+        {right ? <CheckIcon size={28} /> : <CloseIcon size={28} />}
+      </span>
+      <div className="flex animate-fade flex-col items-center gap-3">
+        {(headline || (!right && !typed)) && (
+          <p className={`text-sm font-medium ${right ? 'text-success' : 'text-foreground-muted'}`}>
+            {!right && !typed ? 'Bez odpowiedzi — poprawnie:' : headline}
+          </p>
+        )}
+        <p className="text-3xl font-semibold tracking-tight text-balance text-accent md:text-4xl">
+          {verdict.expected}
+        </p>
+        {typed && verdict.result !== 'correct' && (
+          <p className="text-sm text-foreground-muted">
+            Wpisane:{' '}
+            <span className={verdict.result === 'wrong' ? 'line-through' : 'text-foreground'}>
+              {verdict.result === 'other' ? verdict.matched : typed}
+            </span>
+          </p>
+        )}
+        {example && <p className="text-sm text-foreground-muted italic">{example}</p>}
+        {feedback.fromDictionary && (
+          <a
+            href={DICTIONARY_CREDIT_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-foreground-muted hover:text-foreground"
+          >
+            {DICTIONARY_CREDIT}
+          </a>
+        )}
+      </div>
+    </>
   );
 }
 

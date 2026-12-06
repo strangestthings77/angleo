@@ -2,7 +2,14 @@
 
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 
-export type Tab = { id: string; label: string; badge?: number; content: React.ReactNode };
+export type Tab = {
+  id: string;
+  label: string;
+  badge?: number;
+  /** One short line under the label saying what the tab is for ("fiszki: polski → angielski"). */
+  hint?: string;
+  content: React.ReactNode;
+};
 
 const subscribeHash = (onChange: () => void) => {
   window.addEventListener('hashchange', onChange);
@@ -32,6 +39,7 @@ export function Tabs({
   const active = picked ?? (tabs.some((t) => t.id === hash) ? hash : tabs[0]?.id);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const base = useId();
+  const hinted = tabs.some((tab) => tab.hint);
 
   function select(id: string, focus = false) {
     setPicked(id);
@@ -66,7 +74,9 @@ export function Tabs({
         <div
           role="tablist"
           aria-label={label}
-          className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface p-1"
+          className={`flex max-w-full gap-1 overflow-x-auto border border-border bg-surface p-1 ${
+            hinted ? 'w-full rounded-3xl sm:w-auto' : 'rounded-full'
+          }`}
         >
           {tabs.map((tab, i) => {
             const selected = tab.id === active;
@@ -84,18 +94,31 @@ export function Tabs({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => select(tab.id)}
                 onKeyDown={(e) => onKeyDown(e, i)}
-                className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-[background-color,color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`inline-flex text-sm font-medium transition-[background-color,color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  hinted
+                    ? 'min-w-0 flex-1 flex-col items-start justify-center gap-0.5 rounded-2xl px-3 py-2.5 text-left sm:flex-none sm:px-5'
+                    : 'h-10 shrink-0 items-center gap-2 rounded-full px-5 whitespace-nowrap'
+                } ${
                   selected
                     ? 'bg-foreground text-background'
                     : 'text-foreground-muted hover:text-foreground'
                 }`}
               >
-                {tab.label}
-                {tab.badge !== undefined && (
+                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                  {tab.label}
+                  {tab.badge !== undefined && (
+                    <span
+                      className={`rounded-full px-1.5 text-xs tabular-nums ${selected ? 'bg-background/15' : 'bg-surface-muted'}`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </span>
+                {tab.hint && (
                   <span
-                    className={`rounded-full px-1.5 text-xs tabular-nums ${selected ? 'bg-background/15' : 'bg-surface-muted'}`}
+                    className={`text-xs font-normal ${selected ? 'text-background/70' : 'text-foreground-muted'}`}
                   >
-                    {tab.badge}
+                    {tab.hint}
                   </span>
                 )}
               </button>

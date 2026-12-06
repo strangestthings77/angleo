@@ -37,12 +37,12 @@ describe('categoryNames', () => {
 describe('categoryOptions', () => {
   it('lists all, statuses, categories oldest first, then uncategorised', () => {
     expect(categoryOptions(words)).toEqual([
-      { key: ALL, label: 'Wszystkie', count: 5 },
-      { key: REPEAT, label: 'Do powtórki', count: 1 },
-      { key: KNOWN, label: 'Umiem', count: 1 },
-      { key: 'cat:Firma', label: 'Firma', count: 2 },
-      { key: 'cat:Spotkania', label: 'Spotkania', count: 2 },
-      { key: NONE, label: 'Pozostałe', count: 1 },
+      { key: ALL, label: 'Wszystkie', count: 5, kind: 'status' },
+      { key: REPEAT, label: 'Do powtórki', count: 1, kind: 'status' },
+      { key: KNOWN, label: 'Umiem', count: 1, kind: 'status' },
+      { key: 'cat:Firma', label: 'Firma', count: 2, kind: 'topic' },
+      { key: 'cat:Spotkania', label: 'Spotkania', count: 2, kind: 'topic' },
+      { key: NONE, label: 'Pozostałe', count: 1, kind: 'topic' },
     ]);
   });
 
@@ -93,7 +93,7 @@ describe('"Nowe" (latest batch)', () => {
 
   it('is the latest Warsaw day among words that are not "Za łatwe"', () => {
     const option = categoryOptions(batch).find((o) => o.key === NEW);
-    expect(option).toEqual({ key: NEW, label: 'Nowe · 6 grudnia', count: 2 });
+    expect(option).toEqual({ key: NEW, label: 'Nowe · 6 grudnia', count: 2, kind: 'status' });
     expect(inCategory(batch, NEW).map((w) => w.id)).toEqual([2, 3]);
   });
 

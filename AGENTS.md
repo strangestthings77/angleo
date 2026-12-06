@@ -231,14 +231,16 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
 - **Words:** added by the admin per student (`words.student_id`); the starter set was removed
   (migration `20261018170000`). `student_id = null` would still show to every student. `WordCard` (Słówka, for
   checking) shows the English word with the Polish translation blurred until hover (pointer) or
-  tap/Enter (touch, keyboard) — no flip.
+  tap/Enter (touch, keyboard) — no flip. `WordBoard` switches "Lista" (`WordList`, one row per
+  word — the default) / "Kafelki" (tiles) and "Pokaż / Ukryj tłumaczenia" unblurs all; a tap then hides just that one
+  (state kept in `WordBoard`, shared by both views; not saved between visits).
   **Live toast:** `NewWordToasts` on `/panel` listens for `words` inserts for the student (Realtime,
   migration `20261120120000`; joins with the student's token like `LiveExerciseView`), shows
   "Nowe słówko" top-right for 10 s and `router.refresh()`es so the Słówka tab updates. Inserts are
   batched (1 s): one refresh per batch, and a batch of 3+ (bulk import) shows no toasts.
   **Categories:** optional `words.category` (free text, 1–60 chars, migration `20261206120000`).
   `AddWordForm` keeps the last category between saves and suggests the student's existing ones.
-  `CategoryFilter` chips (Nauka, Sprawdzian, Słówka): "Wszystkie", "Nowe · <day>" (Nicole's latest
+  `CategoryFilter` (Sprawdzian, Słówka — not Nauka): "Wszystkie", "Nowe · <day>" (Nicole's latest
   batch = every word added on the most recent Warsaw calendar day, from `words.created_at`; hidden
   when all words share that day), "Do powtórki", "Umiem", "Za łatwe", the categories oldest
   first, "Pozostałe" = none — keys and counts in `lib/word-categories.ts`. Cards and the admin
@@ -257,11 +259,18 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   `lookupPolish()`); saved the same way either way (`term` = EN, `translation` = PL).
 - **Nauka** (`WordStudy`): flashcards PL → EN — question box (first meaning large, alternatives
   small), answer box blurred until "Sprawdź", then "Umiem" / "Do powtórki" / "Za łatwe — nie
-  pokazuj więcej"; "Wróć" returns to the category chips. Saved in `words.learning_status`
+  pokazuj więcej"; "Wróć" returns to the start. No category picker (removed 2026-12 — Nauka just
+  goes through every word not yet known); instead the start shows "Przerobione: N z M słówek" + a
+  percent and bar (done = rated at least once; `StudyProgress`, from `masteryFor()`).
+  **Rounds of 30** (was 50 until 2026-12) (`ROUND_SIZE`, `pickRound()` in `lib/word-round.ts`, tested) in both Nauka and
+  Sprawdzian — 500 at once was too many. Nauka takes "do powtórki" words first, then unrated ones;
+  Sprawdzian takes words not yet asked first ("Następne 30") — remembered per browser in
+  localStorage (`useAskedWords`, `angleo-quiz-asked`), and its start shows "Sprawdzone: N z M" + percent
+  for the chosen category; when a list is done it starts over. Saved in `words.learning_status`
   (`known` / `repeat` / `easy`, migrations `20261206140000`, `20261206160000`) through
   `set_word_status()` — the student's only write on `words`, own words, that column only.
-  Known words leave Nauka (except under "Umiem"); a repeat card comes back 4 cards later; easy
-  words are out of every tab except the "Za łatwe" chip (re-rating there undoes it). The admin's
+  Known and easy words leave Nauka; a repeat card comes back 4 cards later; easy words are out of
+  every tab except the "Za łatwe" filter in Słówka / Sprawdzian. The admin's
   word list shows the rating. A right Sprawdzian answer (or "Miałem(-am) rację") sets Umiem too
   (never downgrades Za łatwe).
 - **Lessons (notes):** `lessons` table — numbered per student (`create_lesson()` = max + 1, admin
@@ -271,13 +280,17 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   `save_lesson_content()` (throttled 400 ms, no direct table writes), the other side follows via
   Realtime. Last write wins; a side with unsaved typing ignores incoming versions. Tiptap pinned
   to 3.32.3; content styles in `app/styles/utilities/editor.css` (`.lesson-prose`).
-- **Panel tabs:** Nauka (`WordStudy`) · Sprawdzian (`WordQuiz`, PL → EN typing: Polish meaning shown, English typed; the English example appears only after answering) · Słówka (tiles, translation blurred until hover/tap).
+- **Panel tabs:** Nauka (`WordStudy`) · Sprawdzian (`WordQuiz`, PL → EN typing: Polish meaning shown, English typed; the English example appears only after answering; same layout as Nauka — Polish box | English box with the input, full-width pill buttons from `components/words/buttons.ts`) · Słówka (tiles, translation blurred until hover/tap).
   **Per student:** Nicole switches what each student sees on their admin page ("Uczeń widzi":
   Słówka = the three word tabs, Ćwiczenia, Lekcje — `PanelTabSwitches`) → `set_panel_tab()`
   (admin only) → `profiles.panel_words / panel_exercises / panel_lessons` (migration
   `20261207130000`; new students: words only). The admin page marks hidden sections "ukryte u
   ucznia"; with nothing on, /panel shows a short note. The lesson/exercise routes still work.
-  `components/ui/Tabs.tsx` is the accessible tabs primitive (arrow keys, `#hash` deep link).
+  `components/ui/Tabs.tsx` is the accessible tabs primitive (arrow keys, `#hash` deep link); a tab's
+  optional `hint` adds a line under its label (the student panel uses them: "fiszki: polski →
+  angielski", "wpisujesz po angielsku", "cała lista"), with one "Zacznij od Nauki…" line above.
+  `CategoryFilter` is a dropdown ("Które słówka?"), options grouped Postęp / Tematy
+  (`CategoryOption.kind`) — chips were tried and dropped (2026-12): category names read as words.
 - **Word test answers** (`lib/answer-check.ts`, tested in `answer-check.test.ts`): case, spacing,
   punctuation and Polish diacritics are ignored; `a / b` = alternatives; `(…)` = optional part;
   small typos → "Prawie dobrze" (none for ≤4 letters). Sprawdzian checks English (`lang: 'en'`):
@@ -386,6 +399,8 @@ value.**
 | `--ease-out-soft`      | `ease-out-soft`                     | Hover transforms                           |
 | `bg-grain` (utility)   | `bg-grain`                          | Inline SVG noise on ink panels (InkPanel)  |
 
+- **Words being learned** (Słówka tiles/list, Nauka and Sprawdzian boxes) are Geist semibold, not
+  the serif — Instrument Serif is too narrow to read phrases like "report to someone" (2026-12).
 - **Typography:** `Heading` (serif; `size` xl/lg/md/sm; `<em>` → brass italic),
   `Text` (lead/body), `Eyebrow`. Copy strings in `content/site.ts` mark the accent word
   with `*asterisks*`, rendered by `<Accent text=… />`. One `h1` per page.

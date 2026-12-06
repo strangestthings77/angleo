@@ -59,7 +59,13 @@ export function latestBatch<T extends Pick<Filterable, 'addedAt'>>(
   return { label: formatAdded(batch[0].addedAt), words: batch };
 }
 
-export type CategoryOption = { key: string; label: string; count: number };
+/** `status` = how well the student knows the words (Nowe, Umiem…); `topic` = Nicole's categories. */
+export type CategoryOption = {
+  key: string;
+  label: string;
+  count: number;
+  kind: 'status' | 'topic';
+};
 type Options = {
   /** Nauka: "Umiem" words are done — every option except "Umiem" leaves them out. */
   hideKnown?: boolean;
@@ -93,20 +99,23 @@ export function categoryOptions(words: Filterable[], { hideKnown = false }: Opti
   const showNew = fresh.length > 0 && visible.some((w) => !addedOn(latest)(w));
   if (names.length === 0 && repeat === 0 && known === 0 && easy === 0 && !showNew) return [];
 
-  const options: CategoryOption[] = [{ key: ALL, label: 'Wszystkie', count: pool.length }];
+  const options: CategoryOption[] = [
+    { key: ALL, label: 'Wszystkie', count: pool.length, kind: 'status' },
+  ];
   if (showNew) {
     const label = `Nowe · ${formatAdded(fresh[0].addedAt)}`;
-    options.push({ key: NEW, label, count: fresh.length });
+    options.push({ key: NEW, label, count: fresh.length, kind: 'status' });
   }
-  if (repeat > 0) options.push({ key: REPEAT, label: 'Do powtórki', count: repeat });
-  if (known > 0) options.push({ key: KNOWN, label: 'Umiem', count: known });
-  if (easy > 0) options.push({ key: EASY, label: 'Za łatwe', count: easy });
+  if (repeat > 0)
+    options.push({ key: REPEAT, label: 'Do powtórki', count: repeat, kind: 'status' });
+  if (known > 0) options.push({ key: KNOWN, label: 'Umiem', count: known, kind: 'status' });
+  if (easy > 0) options.push({ key: EASY, label: 'Za łatwe', count: easy, kind: 'status' });
   for (const name of names) {
     const count = pool.filter((w) => w.category === name).length;
-    options.push({ key: categoryKey(name), label: name, count });
+    options.push({ key: categoryKey(name), label: name, count, kind: 'topic' });
   }
   if (names.length > 0 && uncategorised > 0) {
-    options.push({ key: NONE, label: 'Pozostałe', count: uncategorised });
+    options.push({ key: NONE, label: 'Pozostałe', count: uncategorised, kind: 'topic' });
   }
   return options;
 }

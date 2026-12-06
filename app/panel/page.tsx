@@ -58,11 +58,22 @@ async function StudentDashboard() {
   const tabs: Tab[] = [];
   if (panel.words) {
     tabs.push(
-      { id: 'nauka', label: 'Nauka', content: <WordStudy words={words} /> },
-      { id: 'sprawdzian', label: 'Sprawdzian', content: <WordQuiz words={words} /> },
+      {
+        id: 'nauka',
+        label: 'Nauka',
+        hint: 'fiszki: polski → angielski',
+        content: <WordStudy words={words} />,
+      },
+      {
+        id: 'sprawdzian',
+        label: 'Sprawdzian',
+        hint: 'wpisujesz po angielsku',
+        content: <WordQuiz words={words} />,
+      },
       {
         id: 'slowka',
         label: 'Słówka',
+        hint: 'cała lista',
         badge: words.length,
         content: (
           <div className="flex flex-col gap-6">
@@ -72,7 +83,7 @@ async function StudentDashboard() {
               </Heading>
               <p className="text-sm text-foreground-muted">
                 Wszystkie Twoje słówka do sprawdzenia. Najedź na słówko (albo je dotknij), żeby
-                zobaczyć tłumaczenie.
+                zobaczyć tłumaczenie — albo pokaż wszystkie naraz.
               </p>
             </div>
             {words.length === 0 ? (
@@ -91,6 +102,7 @@ async function StudentDashboard() {
     tabs.push({
       id: 'lekcje',
       label: 'Lekcje',
+      hint: 'notatki z lekcji',
       badge: lessons.length || undefined,
       content: (
         <LessonList
@@ -108,6 +120,7 @@ async function StudentDashboard() {
     tabs.push({
       id: 'cwiczenia',
       label: 'Ćwiczenia',
+      hint: 'teksty z lukami',
       badge: exercises.filter((e) => !e.attempt?.submittedAt).length || undefined,
       content: <StudentExerciseList exercises={exercises} />,
     });
@@ -124,15 +137,24 @@ async function StudentDashboard() {
             Wkrótce coś tu dla Ciebie przygotuję.
           </p>
         ) : (
-          <Tabs
-            label="Strefa ucznia"
-            tabs={tabs}
-            aside={
-              panel.words && PANEL_PROGRESS_CARD ? (
-                <BadgeCard words={words} log={practice} />
-              ) : undefined
-            }
-          />
+          <div className="flex flex-col gap-6">
+            {panel.words && words.length > 0 && (
+              <p className="max-w-2xl text-sm/6 text-foreground-muted">
+                Zacznij od <span className="text-foreground">Nauki</span> — poznasz słówka na
+                fiszkach. Potem sprawdź się w <span className="text-foreground">Sprawdzianie</span>.
+                W <span className="text-foreground">Słówkach</span> masz całą listę.
+              </p>
+            )}
+            <Tabs
+              label="Strefa ucznia"
+              tabs={tabs}
+              aside={
+                panel.words && PANEL_PROGRESS_CARD ? (
+                  <BadgeCard words={words} log={practice} />
+                ) : undefined
+              }
+            />
+          </div>
         )}
       </Container>
     </>

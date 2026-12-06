@@ -63,3 +63,10 @@ export function badgeTrack(mastered: number): {
 export function pathFill(value: number, from: number, to: number): number {
   return Math.min(1, Math.max(0, (value - from) / (to - from)));
 }
+
+/** A share as a label: "2%", "<1%" for a start that would round to nothing, "100%". */
+export function percentLabel(part: number, total: number): string {
+  if (total === 0 || part === 0) return '0%';
+  const value = Math.round((part / total) * 100);
+  return value === 0 ? '<1%' : `${value}%`;
+}

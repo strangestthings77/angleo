@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WordStatus } from './auth';
-import { badgeTrack, masteryFor, pathFill } from './mastery';
+import { badgeTrack, masteryFor, pathFill, percentLabel } from './mastery';
 import { latestBatch } from './word-categories';
 
 const word = (status: WordStatus | null, addedAt = '2026-11-20T10:00:00Z') => ({ status, addedAt });
@@ -61,5 +61,15 @@ describe('pathFill', () => {
     expect(pathFill(25, 25, 50)).toBe(0);
     expect(pathFill(40, 25, 50)).toBe(0.6);
     expect(pathFill(80, 25, 50)).toBe(1);
+  });
+});
+
+describe('percentLabel', () => {
+  it('rounds, but never shows a start as 0%', () => {
+    expect(percentLabel(0, 512)).toBe('0%');
+    expect(percentLabel(1, 512)).toBe('<1%');
+    expect(percentLabel(30, 512)).toBe('6%');
+    expect(percentLabel(512, 512)).toBe('100%');
+    expect(percentLabel(0, 0)).toBe('0%');
   });
 });

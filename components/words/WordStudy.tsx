@@ -6,9 +6,11 @@ import { ArrowLeftIcon, CheckIcon, EyeIcon, EyeOffIcon, RepeatIcon } from '@/com
 import type { Word, WordStatus } from '@/lib/auth';
 import { plural, pluralForm } from '@/lib/blog';
 import { createClient } from '@/lib/supabase/client';
-import { ALL, categoryOptions, formatAdded, inCategory } from '@/lib/word-categories';
+import { masteryFor, percentLabel } from '@/lib/mastery';
+import { ALL, inCategory } from '@/lib/word-categories';
+import { pickRound, ROUND_SIZE } from '@/lib/word-round';
 import { announceStatus, usePractice, useRated } from '@/components/progress/usePractice';
-import { CategoryFilter } from './CategoryFilter';
+import { backButton, inkButton, knownButton, repeatButton } from './buttons';
 
 type Phase =
   | { name: 'start' }
@@ -27,23 +29,17 @@ type Tally = { known: number; easy: number; repeated: number };
 /** A "Do powtórki" word comes back this many cards later (or at the end, if fewer are left). */
 const REPEAT_GAP = 4;
 
-const pill =
-  'inline-flex h-14 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-medium whitespace-nowrap sm:px-6 transition-[background-color,border-color,scale] duration-200 ease-out active:scale-97 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent';
-const inkButton = `${pill} bg-foreground text-background hover:bg-foreground/85`;
-const knownButton = `${pill} bg-success text-background hover:bg-success/90`;
-const repeatButton = `${pill} border border-foreground/20 bg-surface text-foreground hover:border-foreground/50`;
-
 /**
  * Nauka — flashcards PL → EN. Two boxes: the Polish word (question) and the English one
  * (answer), blurred until "Sprawdź". Then "Umiem" (status known, the word leaves the round),
  * "Do powtórki" (status repeat, the card comes back a few cards later) or "Za łatwe" (status
- * easy, hidden everywhere except its own chip). Saved per word.
+ * easy, hidden everywhere except its own chip). Saved per word. Rounds of up to 30: words
+ * "do powtórki" first, then ones not rated yet.
  */
 export function WordStudy({ words }: { words: Word[] }) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const [phase, setPhase] = useState<Phase>({ name: 'start' });
-  const [category, setCategory] = useState(ALL);
   const [saveFailed, setSaveFailed] = useState(false);
   // Ratings made on this page (here or in Sprawdzian), so chips and pools are right at once.
   const rated = useRated();
@@ -51,11 +47,9 @@ export function WordStudy({ words }: { words: Word[] }) {
   const logPractice = usePractice();
 
   const current = words.map((w) => (rated[w.id] ? { ...w, status: rated[w.id] } : w));
-  const options = categoryOptions(current, { hideKnown: true });
-  const selected = options.find((o) => o.key === category);
-  const key = selected ? category : ALL;
-  const pool = inCategory(current, key, { hideKnown: true });
-  const label = selected && key !== ALL ? selected.label : null;
+  // Every word not yet known or "too easy" — no picking: Nauka just goes through them all.
+  const pool = inCategory(current, ALL, { hideKnown: true });
+  const roundSize = Math.min(ROUND_SIZE, pool.length);
 
   if (words.length === 0) {
     return (
@@ -66,7 +60,10 @@ export function WordStudy({ words }: { words: Word[] }) {
   }
 
   function start() {
-    const queue = shuffle(pool);
+    const queue = pickRound(
+      pool.filter((w) => w.status === 'repeat'),
+      pool.filter((w) => w.status !== 'repeat'),
+    );
     const tally = { known: 0, easy: 0, repeated: 0 };
     setPhase({ name: 'card', queue, total: queue.length, revealed: false, ...tally });
   }
@@ -122,17 +119,22 @@ export function WordStudy({ words }: { words: Word[] }) {
             odkłada słówko, „Do powtórki” pokaże je znowu za chwilę, a „Za łatwe” chowa je na dobre.
           </p>
         </div>
-        {options.length > 0 && (
-          <CategoryFilter options={options} value={key} onChange={setCategory} />
-        )}
+        <StudyProgress words={current} />
         {pool.length === 0 ? (
           <p className="rounded-2xl bg-surface-muted px-5 py-4 text-sm text-foreground">
-            {key === ALL ? 'Wszystkie słówka umiesz — brawo!' : 'Nic tu nie zostało do nauki.'}
+            Wszystkie słówka umiesz — brawo!
           </p>
         ) : (
-          <button type="button" className={inkButton} onClick={start}>
-            Zacznij naukę · {plural(pool.length, ['słówko', 'słówka', 'słówek'])}
-          </button>
+          <div className="flex flex-col gap-2">
+            <button type="button" className={inkButton} onClick={start}>
+              Zacznij naukę · {plural(roundSize, ['słówko', 'słówka', 'słówek'])}
+            </button>
+            {pool.length > ROUND_SIZE && (
+              <p className="text-center text-xs text-foreground-muted">
+                Runda to {ROUND_SIZE} słówek — do nauki zostało Ci jeszcze {pool.length}.
+              </p>
+            )}
+          </div>
         )}
       </div>
     );
@@ -145,9 +147,7 @@ export function WordStudy({ words }: { words: Word[] }) {
           <CheckIcon size={28} />
         </span>
         <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium tracking-eyebrow text-accent uppercase">
-            Koniec rundy{label && ` · ${label}`}
-          </p>
+          <p className="text-xs font-medium tracking-eyebrow text-accent uppercase">Koniec rundy</p>
           <p className="font-serif text-display-md leading-none tracking-display text-foreground">
             +{phase.known + phase.easy}{' '}
             {pluralForm(phase.known + phase.easy, ['słówko', 'słówka', 'słówek'])}
@@ -179,11 +179,7 @@ export function WordStudy({ words }: { words: Word[] }) {
   return (
     <div className="flex w-full flex-col gap-4">
       <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={stop}
-          className="-ml-3 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-foreground-muted transition-colors duration-150 hover:bg-surface-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
-        >
+        <button type="button" onClick={stop} className={backButton}>
           <ArrowLeftIcon size={16} />
           Wróć
         </button>
@@ -213,9 +209,9 @@ export function WordStudy({ words }: { words: Word[] }) {
           className="flex min-h-56 animate-fade flex-col items-center justify-center gap-3 rounded-3xl border border-border bg-surface px-6 py-12 text-center md:min-h-80"
         >
           <span className="text-xs font-medium tracking-eyebrow text-foreground-muted uppercase">
-            Po polsku{label && ` · ${label}`}
+            Po polsku
           </span>
-          <span className="font-serif text-display-md tracking-display text-balance text-foreground">
+          <span className="text-3xl font-semibold tracking-tight text-balance text-foreground md:text-4xl">
             {first}
           </span>
           {others.length > 0 && (
@@ -223,9 +219,6 @@ export function WordStudy({ words }: { words: Word[] }) {
               także: {others.join(', ')}
             </span>
           )}
-          <span className="pt-2 text-xs text-foreground-muted/80">
-            dodane {formatAdded(word.addedAt)}
-          </span>
         </div>
 
         {/* Answer — English, blurred until "Sprawdź" */}
@@ -241,7 +234,7 @@ export function WordStudy({ words }: { words: Word[] }) {
           </span>
           <span
             aria-hidden={!phase.revealed}
-            className={`font-serif text-display-sm tracking-display text-balance transition-[filter,color] duration-300 ease-out motion-reduce:transition-none md:text-display-md ${
+            className={`text-3xl font-semibold tracking-tight text-balance transition-[filter,color] duration-300 ease-out motion-reduce:transition-none md:text-4xl ${
               phase.revealed ? 'text-accent blur-none' : 'text-foreground/70 blur-sm select-none'
             }`}
           >
@@ -300,11 +293,48 @@ function SaveWarning() {
   );
 }
 
-function shuffle<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
+/**
+ * How far the student is through their words: done = rated at least once (Umiem, Za łatwe or
+ * Do powtórki), shown as a percent, a count and a bar — known in brass, "do powtórki" lighter.
+ */
+function StudyProgress({ words }: { words: Word[] }) {
+  const { total, mastered, learning } = masteryFor(words);
+  const done = mastered + learning;
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-surface-muted p-5">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+        <p className="text-sm text-foreground-muted tabular-nums">
+          Przerobione:{' '}
+          <span className="font-medium text-foreground">
+            {done} z {plural(total, ['słówka', 'słówek', 'słówek'])}
+          </span>
+        </p>
+        <p className="font-serif text-display-sm leading-none tracking-display text-foreground tabular-nums">
+          {percentLabel(done, total)}
+        </p>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={`Przerobione słówka: ${done} z ${total}`}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        className="h-2.5 overflow-hidden rounded-full bg-background"
+      >
+        <div className="flex size-full animate-grow-x gap-0.5">
+          {/* Widths follow the data, so flex-grow is set inline. */}
+          {mastered > 0 && (
+            <span className="rounded-full bg-accent" style={{ flex: `${mastered} 1 0%` }} />
+          )}
+          {learning > 0 && (
+            <span className="rounded-full bg-accent/35" style={{ flex: `${learning} 1 0%` }} />
+          )}
+          {total - done > 0 && <span style={{ flex: `${total - done} 1 0%` }} />}
+        </div>
+      </div>
+      <p className="text-xs text-foreground-muted tabular-nums">
+        Umiesz {mastered} · do powtórki {learning}
+      </p>
+    </div>
+  );
 }
