@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, todayKey, weekStart, weekStreak, weekWords } from './practice';
+import {
+  addDays,
+  GOAL_WORDS,
+  goalDayLabel,
+  goalProgress,
+  todayKey,
+  weekStart,
+  weekStreak,
+  weekWords,
+} from './practice';
 
 const log = (entries: Record<string, number>) => new Map(Object.entries(entries));
 
@@ -46,5 +55,38 @@ describe('weekWords / weekStreak', () => {
 
   it('can still require a minimum', () => {
     expect(weekStreak(log({ '2026-11-26': 49, '2026-12-01': 50 }), today, 50)).toBe(1);
+  });
+});
+
+describe('goalProgress', () => {
+  // Sunday 6 December 2026.
+  const sunday = '2026-12-06';
+
+  it('counts today and the two days before, oldest first', () => {
+    const progress = goalProgress(
+      log({ '2026-12-03': 50, '2026-12-04': 10, '2026-12-05': 0, '2026-12-06': 12 }),
+      sunday,
+    );
+    expect(progress.days).toEqual([
+      { day: '2026-12-04', words: 10 },
+      { day: '2026-12-05', words: 0 },
+      { day: '2026-12-06', words: 12 },
+    ]);
+    expect(progress.total).toBe(22);
+    expect(progress.reached).toBe(false);
+  });
+
+  it('is reached at the goal, across a month boundary too', () => {
+    const progress = goalProgress(log({ '2026-11-30': 20, '2026-12-01': 10 }), '2026-12-01');
+    expect(progress.days.map((d) => d.day)).toEqual(['2026-11-29', '2026-11-30', '2026-12-01']);
+    expect(progress.total).toBe(GOAL_WORDS);
+    expect(progress.reached).toBe(true);
+  });
+
+  it('labels the days in Polish', () => {
+    expect(goalDayLabel(sunday, sunday)).toBe('dziś');
+    expect(goalDayLabel('2026-12-05', sunday)).toBe('wczoraj');
+    expect(goalDayLabel('2026-12-04', sunday)).toBe('pt');
+    expect(goalDayLabel('2026-11-30', sunday)).toBe('pon');
   });
 });

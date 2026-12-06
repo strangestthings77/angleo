@@ -50,3 +50,35 @@ export function weekStreak(log: PracticeLog, today: string, goal = 1): number {
   }
   return count;
 }
+
+/** The practice goal beside the panel tabs: this many words … */
+export const GOAL_WORDS = 30;
+/** … within this many days — today and the days before it (a rolling window). */
+export const GOAL_DAYS = 3;
+
+export type GoalDay = { day: string; words: number };
+
+/**
+ * Progress towards the goal: the last `GOAL_DAYS` days (oldest first, today last), the words
+ * practised in them, and whether that reaches `GOAL_WORDS`.
+ */
+export function goalProgress(
+  log: PracticeLog,
+  today: string,
+): { days: GoalDay[]; total: number; reached: boolean } {
+  const days = Array.from({ length: GOAL_DAYS }, (_, i) => {
+    const day = addDays(today, i - (GOAL_DAYS - 1));
+    return { day, words: log.get(day) ?? 0 };
+  });
+  const total = days.reduce((sum, d) => sum + d.words, 0);
+  return { days, total, reached: total >= GOAL_WORDS };
+}
+
+const WEEKDAY = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
+
+/** Short Polish label for a day in the goal: "dziś", "wczoraj", else the weekday ("pt"). */
+export function goalDayLabel(day: string, today: string): string {
+  if (day === today) return 'dziś';
+  if (day === addDays(today, -1)) return 'wczoraj';
+  return WEEKDAY[new Date(`${day}T00:00:00Z`).getUTCDay()];
+}

@@ -210,6 +210,13 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   `pnpm exec supabase db query --linked "update public.profiles set role = 'admin' where email = '…';"`
   — or run the same `update` in the Supabase SQL editor. Current admin: Nicole Kurek.
   There are no update policies, so users can never change their own role.
+- **Practice goal** (`PracticeGoal`, beside the panel tabs while `PANEL_PROGRESS_CARD` is off):
+  "Cel: 30 słówek w 3 dni" — words practised today + the two days before (`goalProgress()`,
+  `GOAL_WORDS` / `GOAL_DAYS` in `lib/practice.ts`, tested; same `practice_days` log, 1 per Nauka
+  rating / Sprawdzian answer). Yellow (`--warning`) with "Brakuje N słówek — wystarczy jedna
+  runda." until met, green "Cel zaliczony — brawo!" after; three day chips (green = practised,
+  yellow = not). Moves live with `PRACTICE_EVENT`. Added 2026-12 — it does show
+  what's missing, unlike the rewards-only card below.
 - **Progress card — rewards only (no levels, lesson counts, dates, daily streak, or "words left
   before the lesson" — all tried and dropped 2026-12; the last made students dread the lesson):**
   `BadgeCard` beside the panel tabs (`Tabs` `aside`) — **hidden for now** (`PANEL_PROGRESS_CARD` in
@@ -388,6 +395,7 @@ value.**
 | `--border`             | `border-border`                     | Hairlines                                  |
 | `--accent`             | `text-accent`                       | Brass on ivory (#8c6a35, AA)               |
 | `--accent-light`       | `text-accent-light`                 | Brass on ink                               |
+| `--warning`            | `bg-warning` / `border-warning`     | Yellow: practice goal not met (no text)    |
 | `--inverse-muted`      | `text-inverse-muted`                | Secondary text on ink                      |
 | `--text-display-*`     | `text-display-xl/lg/md/sm`          | Serif headlines (80/60/44/34px)            |
 | `--text-title`         | `text-title`                        | Card titles (26px serif)                   |

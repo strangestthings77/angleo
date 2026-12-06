@@ -11,6 +11,7 @@
   --inverse-muted: #b7beca; /* secondary text on ink */
   --success: #2f6b4f; /* exercise: correct gap */
   --danger: #a3442f; /* exercise: wrong gap */
+  --warning: #d9a21b; /* practice goal not met yet — fills, borders, icons only (not text) */
 }
 
 @theme inline {
@@ -25,6 +26,7 @@
   --color-inverse-muted: var(--inverse-muted);
   --color-success: var(--success);
   --color-danger: var(--danger);
+  --color-warning: var(--warning);
   --font-sans: var(--font-geist);
   --font-serif: var(--font-instrument-serif);
 }

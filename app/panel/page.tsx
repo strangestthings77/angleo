@@ -7,6 +7,7 @@ import { StudentExerciseList } from '@/components/exercises/StudentExerciseList'
 import { LessonList } from '@/components/lessons/LessonList';
 import { Tabs, type Tab } from '@/components/ui/Tabs';
 import { NewWordToasts } from '@/components/words/NewWordToasts';
+import { PracticeGoal } from '@/components/progress/PracticeGoal';
 import { WordBoard } from '@/components/words/WordBoard';
 import { WordQuiz } from '@/components/words/WordQuiz';
 import { WordStudy } from '@/components/words/WordStudy';
@@ -50,7 +51,7 @@ async function StudentDashboard() {
   const { panel } = user;
   const [words, practice, exercises, lessons] = await Promise.all([
     panel.words ? getMyWords() : [],
-    panel.words && PANEL_PROGRESS_CARD ? getMyPracticeDays() : [],
+    panel.words ? getMyPracticeDays() : [],
     panel.exercises ? getMyExercises() : [],
     panel.lessons ? getMyLessons() : [],
   ]);
@@ -149,9 +150,11 @@ async function StudentDashboard() {
               label="Strefa ucznia"
               tabs={tabs}
               aside={
-                panel.words && PANEL_PROGRESS_CARD ? (
+                !panel.words || words.length === 0 ? undefined : PANEL_PROGRESS_CARD ? (
                   <BadgeCard words={words} log={practice} />
-                ) : undefined
+                ) : (
+                  <PracticeGoal log={practice} />
+                )
               }
             />
           </div>
