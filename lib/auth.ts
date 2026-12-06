@@ -1,6 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { masteryFor, type Mastery } from '@/lib/mastery';
+import type { PanelTabs } from '@/lib/student-area';
 import { createClient } from '@/lib/supabase/server';
 
 /** Data Access Layer for the student area: every read re-checks the session server-side. */
@@ -13,7 +14,17 @@ export type CurrentUser = {
   role: Role;
   /** Nicole approved the account (always true for admins). Waiting accounts see a notice. */
   approved: boolean;
+  /** Which /panel tabs Nicole turned on for this student. */
+  panel: PanelTabs;
 };
+
+const PANEL_COLUMNS = 'panel_words, panel_exercises, panel_lessons';
+type PanelColumns = { panel_words: boolean; panel_exercises: boolean; panel_lessons: boolean };
+const toPanel = (p: PanelColumns): PanelTabs => ({
+  words: p.panel_words,
+  exercises: p.panel_exercises,
+  lessons: p.panel_lessons,
+});
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const supabase = await createClient();
@@ -24,7 +35,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('full_name, role, approved_at')
+    .select(`full_name, role, approved_at, ${PANEL_COLUMNS}`)
     .eq('id', claims.sub)
     .single();
   // A failed read is an error, not "signed out" — redirecting here could loop with the proxy.
@@ -36,6 +47,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     name: profile.full_name ?? null,
     role: (profile.role as Role | undefined) ?? 'student',
     approved: profile.role === 'admin' || profile.approved_at !== null,
+    panel: toPanel(profile),
   };
 }
 
@@ -171,7 +183,7 @@ export async function getPendingSignupCount(): Promise<number> {
   return count ?? 0;
 }
 
-export type StudentDetail = StudentRow;
+export type StudentDetail = StudentRow & { panel: PanelTabs };
 
 /** One student, for the admin detail page. `null` when the id isn't a student. */
 export async function getStudent(id: string): Promise<StudentDetail | null> {
@@ -179,7 +191,7 @@ export async function getStudent(id: string): Promise<StudentDetail | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from('profiles')
-    .select('id, email, full_name, created_at, approved_at')
+    .select(`id, email, full_name, created_at, approved_at, ${PANEL_COLUMNS}`)
     .eq('id', id)
     .eq('role', 'student')
     .maybeSingle();
@@ -190,6 +202,7 @@ export async function getStudent(id: string): Promise<StudentDetail | null> {
     name: data.full_name,
     createdAt: data.created_at,
     approvedAt: data.approved_at,
+    panel: toPanel(data),
   };
 }
 

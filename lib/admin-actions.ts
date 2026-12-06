@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth';
 import { lookupTerm, posLabel } from '@/lib/dictionary';
 import { parseExercise } from '@/lib/exercise';
+import { PANEL_TABS, type PanelTab } from '@/lib/student-area';
 import { createClient } from '@/lib/supabase/server';
 
 const wordSchema = z.object({
@@ -37,6 +38,45 @@ export async function addWord(_: WordFormState, formData: FormData): Promise<Wor
 
   revalidatePath(`/admin/uczniowie/${studentId}`);
   return { ok: Date.now() };
+}
+
+const wordFields = {
+  term: wordSchema.shape.term,
+  translation: wordSchema.shape.translation,
+  example: wordSchema.shape.example,
+  category: wordSchema.shape.category,
+};
+export type WordField = keyof typeof wordFields;
+
+/**
+ * Admin edits one field of a word in place (the word table on the student's page). The
+ * student's rating stays — a fixed typo shouldn't send a known word back to "new". Empty
+ * example / category = none. RLS ("words: admins manage") re-checks.
+ */
+export async function updateWordField(
+  studentId: string,
+  wordId: number,
+  field: WordField,
+  value: string,
+): Promise<{ error?: string }> {
+  await requireAdmin();
+  const schema = Object.hasOwn(wordFields, field) ? wordFields[field] : null;
+  if (!schema || !Number.isInteger(wordId) || !z.uuid().safeParse(studentId).success) {
+    return { error: 'Nie udało się zapisać.' };
+  }
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('words')
+    .update({ [field]: parsed.data || null })
+    .eq('id', wordId)
+    .eq('student_id', studentId);
+  if (error) return { error: 'Nie udało się zapisać. Spróbuj ponownie.' };
+
+  revalidatePath(`/admin/uczniowie/${studentId}`);
+  return {};
 }
 
 export async function deleteWord(wordId: number, studentId: string): Promise<void> {
@@ -204,4 +244,18 @@ export async function rejectStudent(id: string): Promise<void> {
   const { error } = await supabase.rpc('reject_student', { p_student: studentId.parse(id) });
   if (error) throw new Error('Nie udało się odrzucić konta.');
   revalidatePath('/admin');
+}
+
+/** Admin shows or hides a /panel tab for one student (Słówka, Ćwiczenia, Lekcje). */
+export async function setPanelTab(id: string, tab: PanelTab, visible: boolean): Promise<void> {
+  await requireAdmin();
+  if (!PANEL_TABS.some((t) => t.id === tab)) throw new Error('Nieznana zakładka.');
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_panel_tab', {
+    p_student: studentId.parse(id),
+    p_tab: tab,
+    p_visible: visible === true,
+  });
+  if (error) throw new Error('Nie udało się zmienić widoczności.');
+  revalidatePath(`/admin/uczniowie/${id}`);
 }

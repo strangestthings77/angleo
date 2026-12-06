@@ -8,13 +8,15 @@ import { MasteryBar } from '@/components/progress/MasteryBar';
 import { Eyebrow } from '@/components/text/Eyebrow';
 import { Heading } from '@/components/text/Heading';
 import { Container } from '@/components/ui/Container';
+import { Tabs } from '@/components/ui/Tabs';
 import { AddWordForm } from '@/components/words/AddWordForm';
+import { WordTable } from '@/components/words/WordTable';
+import { PanelTabSwitches } from '@/components/admin/PanelTabSwitches';
 import { AdminExerciseList } from '@/components/exercises/AdminExerciseList';
 import { ExerciseForm } from '@/components/exercises/ExerciseForm';
 import { MainLayout } from '@/layouts/MainLayout';
-import { deleteWord } from '@/lib/admin-actions';
 import { getStudent, getStudentWords } from '@/lib/auth';
-import { categoryNames, formatAdded } from '@/lib/word-categories';
+import { categoryNames } from '@/lib/word-categories';
 import { getStudentExercises } from '@/lib/exercises';
 import { getStudentLessons } from '@/lib/lessons';
 import { buildMetadata } from '@/lib/metadata';
@@ -42,9 +44,6 @@ export default function StudentPage({ params }: PageProps<'/admin/uczniowie/[id]
     </MainLayout>
   );
 }
-
-/** The student's own rating from Nauka, as Nicole sees it. */
-const STATUS_LABEL = { known: 'Umie', repeat: 'Do powtórki', easy: 'Za łatwe' } as const;
 
 async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[id]'>['params'] }) {
   const { id } = await params;
@@ -76,6 +75,9 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
               <p className="text-sm text-foreground-muted">
                 {student.email} · dołączył(a) {dateFormat.format(new Date(student.createdAt))}
               </p>
+              <div className="pt-2">
+                <PanelTabSwitches studentId={student.id} panel={student.panel} />
+              </div>
             </div>
             {words.length > 0 && (
               <div className="w-full animate-rise rounded-3xl border border-border bg-surface p-5 rise-step-2 md:w-auto">
@@ -86,108 +88,119 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
         </Container>
       </section>
 
-      <Container className="flex flex-col gap-16 py-section">
-        <section className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <Eyebrow>Lekcje ucznia</Eyebrow>
-            <Heading size="sm">
-              Notatki z <em>lekcji</em>
-            </Heading>
-            <p className="text-sm text-foreground-muted">
-              Każda lekcja ma wspólne notatki — Ty i uczeń piszecie w nich na żywo.
-            </p>
-          </div>
-          <NewLessonForm studentId={student.id} next={(lessons[0]?.number ?? 0) + 1} />
-          <LessonList
-            lessons={lessons}
-            href={(lesson) => `/admin/uczniowie/${student.id}/lekcje/${lesson.id}`}
-            empty={{
-              title: 'Brak lekcji',
-              body: 'Utwórz pierwszą — uczeń zobaczy ją w zakładce „Lekcje”.',
-            }}
-          />
-        </section>
-
-        <section className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <Eyebrow>Ćwiczenia ucznia</Eyebrow>
-            <Heading size="sm">
-              Dodaj <em>ćwiczenie</em>
-            </Heading>
-            <p className="text-sm text-foreground-muted">
-              Tekst z lukami do uzupełnienia. W „Podgląd na żywo” widzisz, co uczeń wpisuje.
-            </p>
-          </div>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
-              <ExerciseForm studentId={student.id} />
-            </div>
-            <AdminExerciseList studentId={student.id} exercises={exercises} />
-          </div>
-        </section>
-
-        <section className="grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-14">
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-3">
-              <Eyebrow>Słówka ucznia</Eyebrow>
-              <Heading size="sm">
-                Dodaj <em>słówko</em>
-              </Heading>
-              <p className="text-sm text-foreground-muted">
-                Uczeń zobaczy je w „Moje słówka” i w teście. Test wybacza brak polskich znaków i
-                drobne literówki.
-              </p>
-            </div>
-            <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
-              <AddWordForm studentId={student.id} categories={categoryNames(words)} />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-foreground-muted">
-              {words.length === 0 ? 'Brak słówek — dodaj pierwsze.' : `Słówka (${words.length})`}
-            </p>
-            {words.length > 0 && (
-              <ul className="divide-y divide-border overflow-hidden rounded-3xl border border-border bg-surface">
-                {words.map((word) => (
-                  <li
-                    key={word.id}
-                    className="flex animate-fade items-start justify-between gap-4 p-5"
-                  >
-                    <div className="flex flex-col gap-1">
-                      <p className="text-xs tracking-eyebrow text-foreground-muted uppercase">
-                        {[
-                          formatAdded(word.addedAt),
-                          word.category,
-                          word.status && STATUS_LABEL[word.status],
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                      <p className="font-serif text-title tracking-display text-foreground">
-                        {word.term}
-                      </p>
-                      <p className="text-sm text-accent">{word.translation}</p>
-                      {word.example && (
-                        <p className="text-sm text-foreground-muted italic">{word.example}</p>
-                      )}
+      <Container className="pt-10 pb-section md:pt-14">
+        <Tabs
+          label="Uczeń"
+          tabs={[
+            {
+              id: 'slowka',
+              label: 'Słówka',
+              badge: words.length,
+              content: (
+                <section className="flex flex-col gap-6">
+                  <div className="flex flex-col gap-3">
+                    <SectionEyebrow hidden={!student.panel.words}>Słówka ucznia</SectionEyebrow>
+                    <p className="text-sm text-foreground-muted">
+                      {words.length === 0
+                        ? 'Brak słówek — dodaj pierwsze w „Dodaj słówko”.'
+                        : 'Kliknij pole, żeby je poprawić. Enter zapisuje, Esc cofa.'}
+                    </p>
+                  </div>
+                  {words.length > 0 && <WordTable words={words} studentId={student.id} />}
+                </section>
+              ),
+            },
+            {
+              id: 'dodaj-slowko',
+              label: 'Dodaj słówko',
+              content: (
+                <section className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-14">
+                  <div className="flex flex-col gap-3">
+                    <SectionEyebrow hidden={!student.panel.words}>Słówka ucznia</SectionEyebrow>
+                    <Heading size="sm">
+                      Dodaj <em>słówko</em>
+                    </Heading>
+                    <p className="text-sm text-foreground-muted">
+                      Uczeń zobaczy je w „Moje słówka” i w teście. Test wybacza brak polskich znaków
+                      i drobne literówki.
+                    </p>
+                  </div>
+                  <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
+                    <AddWordForm studentId={student.id} categories={categoryNames(words)} />
+                  </div>
+                </section>
+              ),
+            },
+            {
+              id: 'cwiczenia',
+              label: 'Ćwiczenia',
+              badge: exercises.length,
+              content: (
+                <section className="flex flex-col gap-6">
+                  <div className="flex flex-col gap-3">
+                    <SectionEyebrow hidden={!student.panel.exercises}>
+                      Ćwiczenia ucznia
+                    </SectionEyebrow>
+                    <Heading size="sm">
+                      Dodaj <em>ćwiczenie</em>
+                    </Heading>
+                    <p className="text-sm text-foreground-muted">
+                      Tekst z lukami do uzupełnienia. W „Podgląd na żywo” widzisz, co uczeń wpisuje.
+                    </p>
+                  </div>
+                  <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                    <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
+                      <ExerciseForm studentId={student.id} />
                     </div>
-                    <form action={deleteWord.bind(null, word.id, student.id)}>
-                      <button
-                        type="submit"
-                        aria-label={`Usuń „${word.term}”`}
-                        className="inline-flex h-9 shrink-0 items-center rounded-full border border-border px-3 text-xs text-foreground-muted transition-colors duration-150 hover:border-foreground/50 hover:text-foreground"
-                      >
-                        Usuń
-                      </button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
+                    <AdminExerciseList studentId={student.id} exercises={exercises} />
+                  </div>
+                </section>
+              ),
+            },
+            {
+              id: 'lekcje',
+              label: 'Lekcje',
+              badge: lessons.length,
+              content: (
+                <section className="flex flex-col gap-6">
+                  <div className="flex flex-col gap-3">
+                    <SectionEyebrow hidden={!student.panel.lessons}>Lekcje ucznia</SectionEyebrow>
+                    <Heading size="sm">
+                      Notatki z <em>lekcji</em>
+                    </Heading>
+                    <p className="text-sm text-foreground-muted">
+                      Każda lekcja ma wspólne notatki — Ty i uczeń piszecie w nich na żywo.
+                    </p>
+                  </div>
+                  <NewLessonForm studentId={student.id} next={(lessons[0]?.number ?? 0) + 1} />
+                  <LessonList
+                    lessons={lessons}
+                    href={(lesson) => `/admin/uczniowie/${student.id}/lekcje/${lesson.id}`}
+                    empty={{
+                      title: 'Brak lekcji',
+                      body: 'Utwórz pierwszą — uczeń zobaczy ją w zakładce „Lekcje”.',
+                    }}
+                  />
+                </section>
+              ),
+            },
+          ]}
+        />
       </Container>
     </>
+  );
+}
+
+/** Section label, with a note when the student doesn't see this part of the panel. */
+function SectionEyebrow({ hidden, children }: { hidden: boolean; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Eyebrow>{children}</Eyebrow>
+      {hidden && (
+        <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs text-foreground-muted">
+          ukryte u ucznia
+        </span>
+      )}
+    </div>
   );
 }

@@ -9,8 +9,17 @@ export const STUDENT_AREA_ENABLED = true;
 export const SIGN_UP_ENABLED = true;
 
 /**
- * /panel tabs for lessons (shared notes) and gap-fill exercises. Hidden for now — the panel is
- * about words (Nauka · Sprawdzian · Słówka). The routes and the admin side keep working.
+ * What a student sees in /panel — set per student by Nicole on their admin page
+ * (`profiles.panel_*`, `set_panel_tab()`). Words = Nauka · Sprawdzian · Słówka. New students: words
+ * only. The lesson and exercise routes and the admin side work either way.
  */
-export const PANEL_LESSONS_TAB = false;
-export const PANEL_EXERCISES_TAB = false;
+export type PanelTab = 'words' | 'exercises' | 'lessons';
+export type PanelTabs = Record<PanelTab, boolean>;
+export const PANEL_TABS: { id: PanelTab; label: string }[] = [
+  { id: 'words', label: 'Słówka' },
+  { id: 'exercises', label: 'Ćwiczenia' },
+  { id: 'lessons', label: 'Lekcje' },
+];
+
+/** The progress card beside the panel tabs (BadgeCard: words known, badges, weekly streak). */
+export const PANEL_PROGRESS_CARD = false;

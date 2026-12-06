@@ -212,7 +212,8 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   There are no update policies, so users can never change their own role.
 - **Progress card — rewards only (no levels, lesson counts, dates, daily streak, or "words left
   before the lesson" — all tried and dropped 2026-12; the last made students dread the lesson):**
-  `BadgeCard` beside the panel tabs (`Tabs` `aside`). Circle = words the student knows ("umiesz":
+  `BadgeCard` beside the panel tabs (`Tabs` `aside`) — **hidden for now** (`PANEL_PROGRESS_CARD` in
+  `lib/student-area.ts`; practice is still logged). Circle = words the student knows ("umiesz":
   Umiem + Za łatwe, `lib/mastery.ts` — only ever grows; Umiem in Nauka or a good Sprawdzian
   answer adds one). Bar = the same count on numbered stones that get further apart set by set: 5 · 10 · 15 · 20 · 25,
   then 35 · 45 · 55 · 65 · 75, then 90 … 150, each set's step +5 (`badgeTrack()`, tested); the
@@ -242,7 +243,10 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   when all words share that day), "Do powtórki", "Umiem", "Za łatwe", the categories oldest
   first, "Pozostałe" = none — keys and counts in `lib/word-categories.ts`. Cards and the admin
   list show "dodane <day>" (`formatAdded()`).
-  No rename UI: rename with `update public.words set category = '…' where category = '…'`.
+  No bulk rename UI: rename with `update public.words set category = '…' where category = '…'`.
+  **Editing:** the admin word list is a table edited in place (`WordTable`): click a field, Enter
+  or leaving it saves that one field (`updateWordField()`), Escape undoes; ✕ deletes after a
+  confirm. The student's rating stays. Stacked rows below `lg`.
 - **Nauka** (`WordStudy`): flashcards PL → EN — question box (first meaning large, alternatives
   small), answer box blurred until "Sprawdź", then "Umiem" / "Do powtórki" / "Za łatwe — nie
   pokazuj więcej"; "Wróć" returns to the category chips. Saved in `words.learning_status`
@@ -260,8 +264,11 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   Realtime. Last write wins; a side with unsaved typing ignores incoming versions. Tiptap pinned
   to 3.32.3; content styles in `app/styles/utilities/editor.css` (`.lesson-prose`).
 - **Panel tabs:** Nauka (`WordStudy`) · Sprawdzian (`WordQuiz`, PL → EN typing: Polish meaning shown, English typed; the English example appears only after answering) · Słówka (tiles, translation blurred until hover/tap).
-  Lekcje and Ćwiczenia are hidden (`PANEL_LESSONS_TAB` / `PANEL_EXERCISES_TAB` in
-  `lib/student-area.ts`); their routes and the admin side still work.
+  **Per student:** Nicole switches what each student sees on their admin page ("Uczeń widzi":
+  Słówka = the three word tabs, Ćwiczenia, Lekcje — `PanelTabSwitches`) → `set_panel_tab()`
+  (admin only) → `profiles.panel_words / panel_exercises / panel_lessons` (migration
+  `20261207130000`; new students: words only). The admin page marks hidden sections "ukryte u
+  ucznia"; with nothing on, /panel shows a short note. The lesson/exercise routes still work.
   `components/ui/Tabs.tsx` is the accessible tabs primitive (arrow keys, `#hash` deep link).
 - **Word test answers** (`lib/answer-check.ts`, tested in `answer-check.test.ts`): case, spacing,
   punctuation and Polish diacritics are ignored; `a / b` = alternatives; `(…)` = optional part;
@@ -433,23 +440,23 @@ new tokens, one-line gotchas. When a section outgrows this file, move it to
 
 ## Features
 
-| Route                                                 | Sections                                                         | Notes                                            |
-| ----------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------ |
-| `/`                                                   | Hero, Credentials, Offer, Topics, LatestPosts, Quote, BookingCta | `#tematy` anchor; featured = `featuredSlug`      |
-| `/blog`                                               | BlogHeader + CategoryChips, FeaturedPost, PostGrid               |                                                  |
-| `/blog/[slug]`                                        | ArticleHeader, MDX body, AuthorBox, RelatedPosts, BookingCta     | Unknown slug → `notFound()` (200 + noindex, PPR) |
-| `/blog-post-categories/[slug]`                        | BlogHeader (active chip), PostGrid                               | Old Webflow URL scheme kept, incl. `logistyka-2` |
-| `/o-mnie`                                             | AboutHero, AboutDetails, Quote, BookingCta                       |                                                  |
-| `/umow-lekcje`                                        | Header, ContactCards                                             | Booking = Google Apps Script calendar            |
-| `/cwiczenia`                                          | ExercisesPreview, public exercise cards                          | Public in every environment                      |
-| `/cwiczenia/[slug]`                                   | PublicExercisePlayer                                             | No login required                                |
-| `/panel`                                              | Name, Tabs (Nauka/Sprawdzian/Słówka) + BadgeCard beside them     | Session read inside `<Suspense>`                 |
-| `/panel/cwiczenia/[id]`                               | ExercisePlayer                                                   | Autosave + submit; result view once submitted    |
-| `/panel/lekcje/[id]`                                  | LessonEditor                                                     | Shared notes, live with the admin                |
-| `/admin/uczniowie/[id]/lekcje/[lessonId]`             | LessonEditor, DeleteLessonButton                                 | Same document as the student's                   |
-| `/admin/uczniowie/[id]`                               | Name + MasteryBar, lessons, ExerciseForm, AddWordForm            | Exercise list: live view, edit, reopen, delete   |
-| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]`        | LiveExerciseView                                                 | Realtime on `exercise_attempts`                  |
-| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]/edytuj` | ExerciseForm (edit mode)                                         | Warns if the student started / submitted         |
+| Route                                                 | Sections                                                                                                              | Notes                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `/`                                                   | Hero, Credentials, Offer, Topics, LatestPosts, Quote, BookingCta                                                      | `#tematy` anchor; featured = `featuredSlug`                                |
+| `/blog`                                               | BlogHeader + CategoryChips, FeaturedPost, PostGrid                                                                    |                                                                            |
+| `/blog/[slug]`                                        | ArticleHeader, MDX body, AuthorBox, RelatedPosts, BookingCta                                                          | Unknown slug → `notFound()` (200 + noindex, PPR)                           |
+| `/blog-post-categories/[slug]`                        | BlogHeader (active chip), PostGrid                                                                                    | Old Webflow URL scheme kept, incl. `logistyka-2`                           |
+| `/o-mnie`                                             | AboutHero, AboutDetails, Quote, BookingCta                                                                            |                                                                            |
+| `/umow-lekcje`                                        | Header, ContactCards                                                                                                  | Booking = Google Apps Script calendar                                      |
+| `/cwiczenia`                                          | ExercisesPreview, public exercise cards                                                                               | Public in every environment                                                |
+| `/cwiczenia/[slug]`                                   | PublicExercisePlayer                                                                                                  | No login required                                                          |
+| `/panel`                                              | Name, Tabs (Nauka/Sprawdzian/Słówka) + BadgeCard beside them                                                          | Session read inside `<Suspense>`                                           |
+| `/panel/cwiczenia/[id]`                               | ExercisePlayer                                                                                                        | Autosave + submit; result view once submitted                              |
+| `/panel/lekcje/[id]`                                  | LessonEditor                                                                                                          | Shared notes, live with the admin                                          |
+| `/admin/uczniowie/[id]/lekcje/[lessonId]`             | LessonEditor, DeleteLessonButton                                                                                      | Same document as the student's                                             |
+| `/admin/uczniowie/[id]`                               | Name + MasteryBar + PanelTabSwitches, then Tabs: Słówka (WordTable) · Dodaj słówko (AddWordForm) · Ćwiczenia · Lekcje | Tab in the URL hash (`#slowka`, `#dodaj-slowko`, …); words edited in place |
+| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]`        | LiveExerciseView                                                                                                      | Realtime on `exercise_attempts`                                            |
+| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]/edytuj` | ExerciseForm (edit mode)                                                                                              | Warns if the student started / submitted                                   |
 
 <!-- BEGIN:altalogy/mcp -->
 

@@ -17,7 +17,7 @@ import { getMyPracticeDays, getMyWords, requireUser } from '@/lib/auth';
 import { getMyExercises } from '@/lib/exercises';
 import { getMyLessons } from '@/lib/lessons';
 import { buildMetadata } from '@/lib/metadata';
-import { PANEL_EXERCISES_TAB, PANEL_LESSONS_TAB } from '@/lib/student-area';
+import { PANEL_PROGRESS_CARD } from '@/lib/student-area';
 
 export const metadata = buildMetadata({
   title: 'Strefa ucznia | Angleo',
@@ -46,43 +46,48 @@ async function StudentDashboard() {
       </>
     );
   }
+  // Which tabs this student sees — Nicole switches them on the student's admin page.
+  const { panel } = user;
   const [words, practice, exercises, lessons] = await Promise.all([
-    getMyWords(),
-    getMyPracticeDays(),
-    PANEL_EXERCISES_TAB ? getMyExercises() : [],
-    PANEL_LESSONS_TAB ? getMyLessons() : [],
+    panel.words ? getMyWords() : [],
+    panel.words && PANEL_PROGRESS_CARD ? getMyPracticeDays() : [],
+    panel.exercises ? getMyExercises() : [],
+    panel.lessons ? getMyLessons() : [],
   ]);
 
-  const tabs: Tab[] = [
-    { id: 'nauka', label: 'Nauka', content: <WordStudy words={words} /> },
-    { id: 'sprawdzian', label: 'Sprawdzian', content: <WordQuiz words={words} /> },
-    {
-      id: 'slowka',
-      label: 'Słówka',
-      badge: words.length,
-      content: (
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <Heading size="sm">
-              Moje <em>słówka</em>
-            </Heading>
-            <p className="text-sm text-foreground-muted">
-              Wszystkie Twoje słówka do sprawdzenia. Najedź na słówko (albo je dotknij), żeby
-              zobaczyć tłumaczenie.
-            </p>
+  const tabs: Tab[] = [];
+  if (panel.words) {
+    tabs.push(
+      { id: 'nauka', label: 'Nauka', content: <WordStudy words={words} /> },
+      { id: 'sprawdzian', label: 'Sprawdzian', content: <WordQuiz words={words} /> },
+      {
+        id: 'slowka',
+        label: 'Słówka',
+        badge: words.length,
+        content: (
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-3">
+              <Heading size="sm">
+                Moje <em>słówka</em>
+              </Heading>
+              <p className="text-sm text-foreground-muted">
+                Wszystkie Twoje słówka do sprawdzenia. Najedź na słówko (albo je dotknij), żeby
+                zobaczyć tłumaczenie.
+              </p>
+            </div>
+            {words.length === 0 ? (
+              <p className="rounded-3xl border border-dashed border-border p-8 text-foreground-muted">
+                Słówka z Twoich lekcji pojawią się tutaj.
+              </p>
+            ) : (
+              <WordBoard words={words} />
+            )}
           </div>
-          {words.length === 0 ? (
-            <p className="rounded-3xl border border-dashed border-border p-8 text-foreground-muted">
-              Słówka z Twoich lekcji pojawią się tutaj.
-            </p>
-          ) : (
-            <WordBoard words={words} />
-          )}
-        </div>
-      ),
-    },
-  ];
-  if (PANEL_LESSONS_TAB) {
+        ),
+      },
+    );
+  }
+  if (panel.lessons) {
     tabs.push({
       id: 'lekcje',
       label: 'Lekcje',
@@ -99,7 +104,7 @@ async function StudentDashboard() {
       ),
     });
   }
-  if (PANEL_EXERCISES_TAB) {
+  if (panel.exercises) {
     tabs.push({
       id: 'cwiczenia',
       label: 'Ćwiczenia',
@@ -111,14 +116,24 @@ async function StudentDashboard() {
   return (
     <>
       <PanelBar user={user} area="student" />
-      <NewWordToasts studentId={user.id} />
+      {panel.words && <NewWordToasts studentId={user.id} />}
 
       <Container className="flex flex-col gap-12 pt-10 pb-section md:pt-14">
-        <Tabs
-          label="Strefa ucznia"
-          tabs={tabs}
-          aside={<BadgeCard words={words} log={practice} />}
-        />
+        {tabs.length === 0 ? (
+          <p className="rounded-3xl border border-dashed border-border p-8 text-foreground-muted">
+            Wkrótce coś tu dla Ciebie przygotuję.
+          </p>
+        ) : (
+          <Tabs
+            label="Strefa ucznia"
+            tabs={tabs}
+            aside={
+              panel.words && PANEL_PROGRESS_CARD ? (
+                <BadgeCard words={words} log={practice} />
+              ) : undefined
+            }
+          />
+        )}
       </Container>
     </>
   );
