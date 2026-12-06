@@ -19,8 +19,9 @@ const button =
 export function PendingStudents({ students }: { students: StudentListRow[] }) {
   return (
     <section
+      id="do-zatwierdzenia"
       aria-labelledby="pending-heading"
-      className="flex animate-fade flex-col gap-4 rounded-3xl border border-accent/30 bg-accent/5 p-6 sm:p-8"
+      className="flex animate-fade scroll-mt-24 flex-col gap-4 rounded-3xl border border-accent/30 bg-accent/5 p-6 sm:p-8"
     >
       <div className="flex flex-col gap-1">
         <h2 id="pending-heading" className="font-serif text-title tracking-display text-foreground">

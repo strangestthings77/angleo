@@ -1,11 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { SITE_URL } from '@/lib/site-url';
 import { SIGN_UP_ENABLED, STUDENT_AREA_ENABLED } from '@/lib/student-area';
 import { createClient } from '@/lib/supabase/server';
+
+// E-mail links (sign-up confirmation, password reset) are built from SITE_URL — www.angleo.pl in
+// production, localhost in dev — never from request headers, which a caller can forge.
 
 export type AuthState =
   | {
@@ -20,15 +23,6 @@ export type AuthState =
 function safeNext(value: FormDataEntryValue | null, fallback: string): string {
   const next = typeof value === 'string' ? value : '';
   return next.startsWith('/') && !next.startsWith('//') ? next : fallback;
-}
-
-async function siteOrigin(): Promise<string> {
-  const h = await headers();
-  const host = h.get('x-forwarded-host') ?? h.get('host');
-  const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https');
-  return host
-    ? `${proto}://${host}`
-    : (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000');
 }
 
 const signInSchema = z.object({
@@ -84,7 +78,7 @@ export async function signUp(_: AuthState, formData: FormData): Promise<AuthStat
     password: parsed.data.password,
     options: {
       data: { full_name: parsed.data.name },
-      emailRedirectTo: `${await siteOrigin()}/auth/callback?next=/panel`,
+      emailRedirectTo: `${SITE_URL}/auth/callback?next=/panel`,
     },
   });
   if (error) return { error: signUpError(error.code) };
@@ -131,7 +125,7 @@ export async function requestPasswordReset(_: AuthState, formData: FormData): Pr
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${await siteOrigin()}/auth/callback?next=/nowe-haslo`,
+    redirectTo: `${SITE_URL}/auth/callback?next=/nowe-haslo`,
   });
   if (error?.code === 'over_email_send_rate_limit' || error?.code === 'over_request_rate_limit') {
     return { error: 'Za dużo prób naraz — spróbuj ponownie za kilka minut.' };

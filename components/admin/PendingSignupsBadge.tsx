@@ -1,0 +1,25 @@
+import Link from 'next/link';
+import { UserIcon } from '@/components/ui/Icon';
+import { getPendingSignupCount } from '@/lib/auth';
+
+/**
+ * Header marker for Nicole: new sign-ups waiting for approval, linking to them on /admin.
+ * Renders nothing for anyone else or when nobody is waiting. Reads the session, so it sits in
+ * its own <Suspense> in the header.
+ */
+export async function PendingSignupsBadge() {
+  const count = await getPendingSignupCount();
+  if (count === 0) return null;
+
+  return (
+    <Link
+      href="/admin#do-zatwierdzenia"
+      aria-label={`Do zatwierdzenia: ${count}`}
+      className="inline-flex h-9 animate-pop items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-medium text-background transition-[background-color,scale] duration-200 ease-out hover:bg-accent/85 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent active:scale-97"
+    >
+      <UserIcon size={14} />
+      <span className="hidden sm:inline">Do zatwierdzenia:</span>
+      <span className="tabular-nums">{count}</span>
+    </Link>
+  );
+}

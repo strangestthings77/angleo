@@ -275,14 +275,16 @@ export function WordQuiz({ words }: { words: Word[] }) {
             }`}
           >
             {feedback.verdict.result === 'correct' && <strong>Dobrze! </strong>}
-            {feedback.verdict.result === 'almost' && <strong>Prawie dobrze — liczymy to. </strong>}
+            {feedback.verdict.result === 'almost' && (
+              <strong>Prawie dobrze — zaliczamy to. </strong>
+            )}
             {feedback.verdict.result === 'form' && (
-              <strong>Dobrze, tylko w innej formie — liczymy to. </strong>
+              <strong>Dobrze, tylko w innej formie — zaliczamy to. </strong>
             )}
             {feedback.verdict.result === 'other' && (
               <strong>
-                „{feedback.verdict.matched}” też tak się mówi — liczymy to, ale na lekcji było inne
-                słówko.{' '}
+                „{feedback.verdict.matched}” też tak się mówi — zaliczamy to, ale na lekcji było
+                inne słówko.{' '}
               </strong>
             )}
             {feedback.verdict.result === 'wrong' && (

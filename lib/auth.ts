@@ -155,6 +155,22 @@ export async function getStudents(): Promise<StudentListRow[]> {
   }));
 }
 
+/**
+ * Sign-ups waiting for approval — for the header badge on every page. 0 for everyone but an
+ * admin, and never throws (a public page must render even if the read fails).
+ */
+export async function getPendingSignupCount(): Promise<number> {
+  const viewer = await getViewer();
+  if (viewer?.role !== 'admin') return 0;
+  const supabase = await createClient();
+  const { count } = await supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .eq('role', 'student')
+    .is('approved_at', null);
+  return count ?? 0;
+}
+
 export type StudentDetail = StudentRow;
 
 /** One student, for the admin detail page. `null` when the id isn't a student. */

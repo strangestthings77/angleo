@@ -192,6 +192,8 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   e-mail, password) → Supabase sends the confirmation link → `/auth/callback` → `/panel`, which
   shows `WaitingForApproval` until Nicole approves the account. `profiles.approved_at` (null =
   waiting; migration `20261207120000`, older accounts were set approved); `CurrentUser.approved`.
+  Nicole sees a brass "Do zatwierdzenia: N" badge in the header on every page (`PendingSignupsBadge`,
+  in its own `<Suspense>`; nothing for anyone else) linking to `/admin#do-zatwierdzenia`, where
   `/admin` lists waiting sign-ups at the top (`PendingStudents`): **Zatwierdź** →
   `approve_student()`, **Odrzuć** → `reject_student()` deletes the account (waiting ones only —
   approved accounts can't be deleted that way). Both are security definer, admin only. Accounts
