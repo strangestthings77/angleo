@@ -1,7 +1,6 @@
 import { Eyebrow } from '@/components/text/Eyebrow';
 import { MailIcon, PhoneIcon } from '@/components/ui/Icon';
 import { site } from '@/content/site';
-import { getLessonInfo } from '@/lib/cal';
 
 const STEPS = [
   'Wybierz dzień i godzinę',
@@ -10,8 +9,7 @@ const STEPS = [
 ];
 
 /** Left column next to the booking widget: what you're booking, how it works, contact. */
-export async function LessonDetails() {
-  const lesson = await getLessonInfo();
+export function LessonDetails() {
   const { company } = site;
 
   return (
@@ -22,14 +20,10 @@ export async function LessonDetails() {
           {site.booking.lessonName}
         </p>
         <ul className="flex flex-wrap gap-2 text-sm text-foreground">
-          {lesson && (
-            <li className="rounded-full border border-border px-3 py-1.5">
-              {lesson.lengthInMinutes} min
-            </li>
-          )}
           <li className="rounded-full border border-border px-3 py-1.5">
-            {lesson?.online === false ? 'Spotkanie' : 'Online · Google Meet'}
+            {site.booking.lessonLength}
           </li>
+          <li className="rounded-full border border-border px-3 py-1.5">Online · Google Meet</li>
           <li className="rounded-full border border-border px-3 py-1.5">100 zł</li>
         </ul>
       </div>

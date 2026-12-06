@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { PanelSkeleton } from '@/components/auth/PanelSkeleton';
 import { LessonList } from '@/components/lessons/LessonList';
 import { NewLessonForm } from '@/components/lessons/NewLessonForm';
-import { LessonsEditor } from '@/components/progress/LessonsEditor';
+import { MasteryBar } from '@/components/progress/MasteryBar';
 import { Eyebrow } from '@/components/text/Eyebrow';
 import { Heading } from '@/components/text/Heading';
 import { Container } from '@/components/ui/Container';
@@ -14,6 +14,7 @@ import { ExerciseForm } from '@/components/exercises/ExerciseForm';
 import { MainLayout } from '@/layouts/MainLayout';
 import { deleteWord } from '@/lib/admin-actions';
 import { getStudent, getStudentWords } from '@/lib/auth';
+import { categoryNames, formatAdded } from '@/lib/word-categories';
 import { getStudentExercises } from '@/lib/exercises';
 import { getStudentLessons } from '@/lib/lessons';
 import { buildMetadata } from '@/lib/metadata';
@@ -41,6 +42,9 @@ export default function StudentPage({ params }: PageProps<'/admin/uczniowie/[id]
     </MainLayout>
   );
 }
+
+/** The student's own rating from Nauka, as Nicole sees it. */
+const STATUS_LABEL = { known: 'Umie', repeat: 'Do powtórki', easy: 'Za łatwe' } as const;
 
 async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[id]'>['params'] }) {
   const { id } = await params;
@@ -73,9 +77,11 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
                 {student.email} · dołączył(a) {dateFormat.format(new Date(student.createdAt))}
               </p>
             </div>
-            <div className="w-full animate-rise rounded-3xl border border-border bg-surface p-5 rise-step-2 md:w-sm">
-              <LessonsEditor studentId={student.id} lessons={student.lessons} showLevel />
-            </div>
+            {words.length > 0 && (
+              <div className="w-full animate-rise rounded-3xl border border-border bg-surface p-5 rise-step-2 md:w-auto">
+                <MasteryBar words={words} label="Słówka ucznia" />
+              </div>
+            )}
           </div>
         </Container>
       </section>
@@ -133,7 +139,7 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
               </p>
             </div>
             <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
-              <AddWordForm studentId={student.id} />
+              <AddWordForm studentId={student.id} categories={categoryNames(words)} />
             </div>
           </div>
 
@@ -149,6 +155,15 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
                     className="flex animate-fade items-start justify-between gap-4 p-5"
                   >
                     <div className="flex flex-col gap-1">
+                      <p className="text-xs tracking-eyebrow text-foreground-muted uppercase">
+                        {[
+                          formatAdded(word.addedAt),
+                          word.category,
+                          word.status && STATUS_LABEL[word.status],
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
                       <p className="font-serif text-title tracking-display text-foreground">
                         {word.term}
                       </p>

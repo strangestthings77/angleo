@@ -15,7 +15,17 @@ export class CalError extends Error {
   }
 }
 
+/**
+ * Cal.com is called only from the live site (Vercel production = www.angleo.pl). Local dev,
+ * builds elsewhere and preview deployments share its API key and its rate limit (120 requests
+ * a minute), so they leave it alone. `CAL_ENABLED=1` in `.env.local` turns it on for testing.
+ */
+export function calEnabled(): boolean {
+  return process.env.VERCEL_ENV === 'production' || process.env.CAL_ENABLED === '1';
+}
+
 function config() {
+  if (!calEnabled()) throw new CalError('Cal.com is off outside production', 503);
   const apiKey = process.env.CAL_API_KEY;
   const eventTypeId = Number(process.env.CAL_EVENT_TYPE_ID);
   if (!apiKey || !eventTypeId) throw new CalError('Cal.com is not configured', 503);
@@ -107,18 +117,6 @@ async function getEventType(): Promise<EventType> {
   return body.data;
 }
 
-export type LessonInfo = { title: string; lengthInMinutes: number; online: boolean };
-
-/** Event type details for the page copy; `null` when Cal.com is unreachable. */
-export async function getLessonInfo(): Promise<LessonInfo | null> {
-  try {
-    const { title, lengthInMinutes, locations = [] } = await getEventType();
-    return { title, lengthInMinutes, online: locations.some((l) => l.type === 'integration') };
-  } catch {
-    return null;
-  }
-}
-
 /** No limit set in Cal.com, or it can't be read. */
 const DEFAULT_HORIZON_DAYS = 60;
 /** "Rolling" limits count bookable days, so their end date isn't known up front. */
@@ -132,6 +130,7 @@ const MAX_HORIZON_DAYS = 365;
  * upper bound that never cuts the setting short.
  */
 export async function getBookingHorizonDays(): Promise<number> {
+  if (!calEnabled()) return DEFAULT_HORIZON_DAYS;
   let setting: BookingWindowSetting | null | undefined;
   try {
     setting = (await getEventType()).bookingWindow;
@@ -152,24 +151,4 @@ function horizonFor(setting: BookingWindowSetting | null | undefined): number {
   if (setting.rolling) return ROLLING_HORIZON_DAYS;
   // Business days: N weekdays span at most N × 7/5 calendar days, plus a weekend at the edge.
   return setting.type === 'businessDays' ? (setting.value * 7) / 5 + 2 : setting.value;
-}
-
-export type UpcomingLesson = { uid: string; start: string; end: string; location: string | null };
-
-/** Upcoming lessons booked by this attendee email (live from Cal.com, so reschedules show up). */
-export async function getUpcomingLessons(email: string, limit = 3): Promise<UpcomingLesson[]> {
-  const { eventTypeId } = config();
-  const query = new URLSearchParams({
-    status: 'upcoming',
-    attendeeEmail: email,
-    eventTypeId: String(eventTypeId),
-    sortStart: 'asc',
-    limit: String(limit),
-  });
-  const body = await cal<{
-    data: { uid: string; start: string; end: string; status: string; location?: string | null }[];
-  }>(`/bookings?${query}`, '2026-05-01');
-  return (body.data ?? [])
-    .filter((b) => b.status === 'accepted' || b.status === 'pending')
-    .map(({ uid, start, end, location }) => ({ uid, start, end, location: location ?? null }));
 }

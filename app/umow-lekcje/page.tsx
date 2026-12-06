@@ -5,7 +5,7 @@ import { Container } from '@/components/ui/Container';
 import { site } from '@/content/site';
 import { MainLayout } from '@/layouts/MainLayout';
 import { getViewer } from '@/lib/auth';
-import { getBookingHorizonDays } from '@/lib/cal';
+import { calEnabled, getBookingHorizonDays } from '@/lib/cal';
 import { buildMetadata } from '@/lib/metadata';
 import { LessonDetails } from '@/sections/contact/LessonDetails';
 
@@ -48,6 +48,15 @@ export default function BookingPage() {
 
 /** Reads the session (if any) so signed-in students skip the name/email fields. */
 async function ViewerBookingWidget() {
+  if (!calEnabled()) {
+    // Local dev and previews: Cal.com is off (see calEnabled) — say so instead of a broken calendar.
+    return (
+      <p className="rounded-3xl border border-dashed border-border p-8 text-sm/6 text-foreground-muted">
+        Kalendarz rezerwacji działa tylko na www.angleo.pl. Żeby go sprawdzić lokalnie, dodaj{' '}
+        <code>CAL_ENABLED=1</code> do <code>.env.local</code>.
+      </p>
+    );
+  }
   const viewer = await getViewer();
   const horizonDays = await getBookingHorizonDays();
   return (

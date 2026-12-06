@@ -144,7 +144,7 @@ export const site = {
     items: [
       {
         q: 'Jak wyglądają lekcje?',
-        a: 'Lekcje odbywają się online przez Google Meet. Link do spotkania znajdziesz w e-mailu z potwierdzeniem rezerwacji.',
+        a: 'Lekcje trwają 45 minut i odbywają się online przez Google Meet. Link do spotkania znajdziesz w e-mailu z potwierdzeniem rezerwacji.',
       },
       {
         // People search "<city> lekcje angielskiego" — answer it honestly: online, from anywhere.
@@ -253,6 +253,8 @@ export const site = {
     pageLead:
       'Angielski w pracy i biznesie — dopasowany do sytuacji, w których naprawdę go używasz. Wybierz termin, który Ci pasuje.',
     lessonName: 'Lekcja angielskiego biznesowego',
+    /** Shown on the home hero and next to the booking calendar — keep in step with Cal.com. */
+    lessonLength: '45 min',
     href: '/umow-lekcje#rezerwacja',
   },
 

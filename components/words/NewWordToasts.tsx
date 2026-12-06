@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookIcon, CloseIcon } from '@/components/ui/Icon';
 import { createClient } from '@/lib/supabase/client';
 
@@ -13,15 +13,23 @@ const SHOW_MS = 10_000;
 /** Matches the exit transition (duration-150) before the toast is removed. */
 const EXIT_MS = 150;
 const MAX_TOASTS = 3;
+/** Inserts arriving within this window are handled together. */
+const BATCH_MS = 1_000;
+/** More words than this in one batch = a bulk import: no toasts, just one refresh. */
+const MAX_TOASTED_BATCH = 2;
 
 /**
  * Live "new word" toasts on /panel: when Nicole adds a word for this student (e.g. during a lesson),
  * Supabase Realtime delivers the insert and the panel refreshes so the Słówka tab shows it too.
+ * Inserts are batched: one refresh per batch, and a bulk import (many words at once) shows no
+ * toasts — 128 words once meant 128 refreshes.
  */
 export function NewWordToasts({ studentId }: { studentId: string }) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const pending = useRef<WordRow[]>([]);
+  const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const dismiss = useCallback((id: number) => {
     setToasts((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
@@ -31,6 +39,18 @@ export function NewWordToasts({ studentId }: { studentId: string }) {
   useEffect(() => {
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | undefined;
+
+    function flush() {
+      const batch = pending.current;
+      pending.current = [];
+      if (batch.length <= MAX_TOASTED_BATCH) {
+        setToasts((all) =>
+          [...all, ...batch.map((w) => ({ ...w, leaving: false }))].slice(-MAX_TOASTS),
+        );
+        for (const { id } of batch) setTimeout(() => dismiss(id), SHOW_MS);
+      }
+      router.refresh();
+    }
 
     async function connect() {
       // Join with the student's token — joined anonymously, RLS filters out every event.
@@ -49,11 +69,10 @@ export function NewWordToasts({ studentId }: { studentId: string }) {
           },
           (payload) => {
             const { id, term, translation } = payload.new as WordRow;
-            setToasts((all) =>
-              [...all, { id, term, translation, leaving: false }].slice(-MAX_TOASTS),
-            );
-            setTimeout(() => dismiss(id), SHOW_MS);
-            router.refresh();
+            pending.current.push({ id, term, translation });
+            // Wait for the batch to settle, then handle it in one go.
+            clearTimeout(flushTimer.current);
+            flushTimer.current = setTimeout(flush, BATCH_MS);
           },
         )
         .subscribe();
@@ -62,6 +81,7 @@ export function NewWordToasts({ studentId }: { studentId: string }) {
     void connect();
     return () => {
       cancelled = true;
+      clearTimeout(flushTimer.current);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [supabase, studentId, router, dismiss]);

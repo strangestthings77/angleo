@@ -22,7 +22,7 @@ export default function SignUpPage() {
       </MainLayout>
     );
   }
-  // Accounts are created by Nicole; the proxy already redirects, this covers direct renders.
+  // Sign-up switched off: the proxy already redirects, this covers direct renders.
   if (!SIGN_UP_ENABLED) redirect('/logowanie');
 
   return (
@@ -30,7 +30,7 @@ export default function SignUpPage() {
       <AuthShell
         eyebrow="Strefa ucznia"
         heading="Załóż *konto.*"
-        lead="Twoje słówka i ćwiczenia w jednym miejscu."
+        lead="Ustaw e-mail i hasło. Gdy zatwierdzę Twoje konto, zobaczysz tu swoje słówka."
         footer={
           <>
             Masz już konto?{' '}

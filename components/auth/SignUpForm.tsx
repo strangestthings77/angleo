@@ -1,11 +1,17 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect } from 'react';
 import { Field, FormMessage, SubmitButton, inputClass } from '@/components/auth/fields';
 import { signUp } from '@/lib/auth-actions';
 
 export function SignUpForm() {
   const [state, action] = useActionState(signUp, undefined);
+  const redirectTo = state?.redirectTo;
+
+  // Signed in straight away (no e-mail confirmation): a full page load, as in LoginForm.
+  useEffect(() => {
+    if (redirectTo) window.location.assign(redirectTo);
+  }, [redirectTo]);
 
   if (state?.notice) return <FormMessage notice={state.notice} />;
 
@@ -35,7 +41,9 @@ export function SignUpForm() {
         />
       </Field>
       <FormMessage error={state?.error} />
-      <SubmitButton pending="Tworzenie konta…">Załóż konto</SubmitButton>
+      <SubmitButton pending="Tworzenie konta…" busy={Boolean(redirectTo)}>
+        Załóż konto
+      </SubmitButton>
     </form>
   );
 }

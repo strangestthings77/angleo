@@ -6,19 +6,17 @@ import { Text } from '@/components/text/Text';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { site } from '@/content/site';
-import { getLessonInfo } from '@/lib/cal';
 import { bindShortWords } from '@/lib/typography';
 import { PhraseCycle } from '@/sections/home/PhraseCycle';
 
-export async function Hero() {
+export function Hero() {
   const { hero, heroPortrait: portrait, booking } = site;
-  const lesson = await getLessonInfo();
 
   const facts = [
-    lesson && { value: `${lesson.lengthInMinutes} min`, label: 'lekcja 1:1 online' },
+    { value: booking.lessonLength, label: 'lekcja 1:1 online' },
     { value: 'Google Meet', label: 'link w e-mailu' },
     { value: 'Filologia Angielska', label: 'Uniwersytet Śląski' },
-  ].filter((fact): fact is { value: string; label: string } => Boolean(fact));
+  ];
 
   return (
     <section className="overflow-hidden border-b border-border">

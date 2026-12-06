@@ -1,12 +1,20 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { SIGN_UP_ENABLED, STUDENT_AREA_ENABLED } from '@/lib/student-area';
 import { createClient } from '@/lib/supabase/server';
 
-export type AuthState = { error?: string; notice?: string } | undefined;
+export type AuthState =
+  | {
+      error?: string;
+      notice?: string;
+      /** Signed in: where the form sends the browser (a full page load, see signIn). */
+      redirectTo?: string;
+    }
+  | undefined;
 
 /** Only same-site relative paths — never redirect to user-supplied hosts. */
 function safeNext(value: FormDataEntryValue | null, fallback: string): string {
@@ -48,7 +56,13 @@ export async function signIn(_: AuthState, formData: FormData): Promise<AuthStat
     .select('role')
     .eq('id', data.user.id)
     .single();
-  redirect(safeNext(formData.get('next'), profile?.role === 'admin' ? '/admin' : '/panel'));
+  // No redirect() here: rendering /admin or /panel inside this action response, while the new
+  // session cookie is only being set, could leave the page empty until a refresh. The form does
+  // a full page load instead, so the first render reads the fresh session like any other.
+  revalidatePath('/', 'layout');
+  return {
+    redirectTo: safeNext(formData.get('next'), profile?.role === 'admin' ? '/admin' : '/panel'),
+  };
 }
 
 const signUpSchema = z.object({
@@ -73,18 +87,98 @@ export async function signUp(_: AuthState, formData: FormData): Promise<AuthStat
       emailRedirectTo: `${await siteOrigin()}/auth/callback?next=/panel`,
     },
   });
+  if (error) return { error: signUpError(error.code) };
+
+  // Email confirmation off → signed in straight away: /panel shows the "waiting" notice. A full
+  // page load (like signIn), so the first render reads the new session cookie.
+  if (data.session) {
+    revalidatePath('/', 'layout');
+    return { redirectTo: '/panel' };
+  }
+  return {
+    notice:
+      'Sprawdź skrzynkę i kliknij link, żeby potwierdzić adres e-mail. Potem zatwierdzę Twoje ' +
+      'konto — wtedy zobaczysz swoje słówka w strefie ucznia.',
+  };
+}
+
+function signUpError(code: string | undefined): string {
+  switch (code) {
+    case 'user_already_exists':
+    case 'email_exists':
+      return 'Konto z tym adresem już istnieje — zaloguj się albo zresetuj hasło.';
+    case 'weak_password':
+      return 'Hasło jest zbyt proste — użyj dłuższego albo z cyframi i znakami.';
+    case 'signup_disabled':
+      return 'Rejestracja jest chwilowo wyłączona. Napisz do mnie, a założę Ci konto.';
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit':
+      return 'Za dużo prób naraz — spróbuj ponownie za kilka minut.';
+    default:
+      return 'Nie udało się utworzyć konta. Spróbuj ponownie.';
+  }
+}
+
+const resetSchema = z.object({ email: z.email('Podaj poprawny adres e-mail') });
+
+/**
+ * "Nie pamiętasz hasła?" — e-mails a link that signs the user in on /auth/callback and lands on
+ * /nowe-haslo. Same answer whether or not the address has an account (no account probing).
+ */
+export async function requestPasswordReset(_: AuthState, formData: FormData): Promise<AuthState> {
+  const parsed = resetSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo: `${await siteOrigin()}/auth/callback?next=/nowe-haslo`,
+  });
+  if (error?.code === 'over_email_send_rate_limit' || error?.code === 'over_request_rate_limit') {
+    return { error: 'Za dużo prób naraz — spróbuj ponownie za kilka minut.' };
+  }
+  return {
+    notice:
+      'Jeśli konto z tym adresem istnieje, wysłaliśmy link do ustawienia nowego hasła. ' +
+      'Sprawdź skrzynkę (także spam) i otwórz link w tej samej przeglądarce.',
+  };
+}
+
+const newPasswordSchema = z
+  .object({
+    password: z.string().min(8, 'Hasło musi mieć co najmniej 8 znaków').max(72),
+    confirm: z.string(),
+  })
+  .refine((v) => v.password === v.confirm, { message: 'Hasła się różnią — wpisz je jeszcze raz.' });
+
+/** Sets a new password for the signed-in user (after the reset link, or any time). */
+export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
+  const parsed = newPasswordSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) {
+    return { error: 'Link wygasł — poproś o nowy na stronie „Nie pamiętasz hasła?”.' };
+  }
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) {
     return {
       error:
-        error.code === 'user_already_exists'
-          ? 'Konto z tym adresem już istnieje — zaloguj się.'
-          : 'Nie udało się utworzyć konta. Spróbuj ponownie.',
+        error.code === 'same_password'
+          ? 'To jest Twoje obecne hasło — wpisz inne.'
+          : error.code === 'weak_password'
+            ? 'Hasło jest zbyt proste — użyj dłuższego albo z cyframi i znakami.'
+            : 'Nie udało się zmienić hasła. Spróbuj ponownie.',
     };
   }
 
-  // Email confirmation off → signed in straight away.
-  if (data.session) redirect('/panel');
-  return { notice: 'Sprawdź skrzynkę — wysłaliśmy link potwierdzający adres e-mail.' };
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', claims.claims.sub)
+    .single();
+  revalidatePath('/', 'layout');
+  return { redirectTo: profile?.role === 'admin' ? '/admin' : '/panel' };
 }
 
 export async function signOut() {

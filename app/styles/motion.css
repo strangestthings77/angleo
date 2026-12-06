@@ -6,6 +6,10 @@
  * - header-scrolled: header gains a shadow once the page scrolls
  * - details-animate: smooth <details> open/close where ::details-content is supported
  * - animate-fade: short fade for UI state changes (booking steps)
+ * - animate-grow-x: a bar filling in place from the left on load (MasteryBar)
+ * - animate-fill-in / animate-fill-x + fill-step-N, animate-ring-fill: the progress path filling
+ *   in place on load, stone → path → stone (×110ms), and its ring badge (BadgeCard)
+ * - animate-beacon: soft expanding ring that marks the next stone on the path
  */
 
 @keyframes rise {
@@ -47,6 +51,36 @@
   }
 }
 
+@keyframes grow-x {
+  from {
+    scale: 0 1;
+  }
+}
+
+@keyframes fill-in {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+
+@keyframes beacon {
+  from {
+    opacity: 0.55;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 2.2;
+  }
+}
+
 @keyframes header-shadow {
   to {
     box-shadow: 0 10px 30px -18px rgb(14 23 38 / 0.25);
@@ -82,6 +116,46 @@
 @utility animate-fade {
   @media (prefers-reduced-motion: no-preference) {
     animation: fade 280ms var(--ease-out-soft) both;
+  }
+}
+
+@utility animate-grow-x {
+  @media (prefers-reduced-motion: no-preference) {
+    transform-origin: left;
+    animation: grow-x 1100ms var(--ease-out-soft) 150ms both;
+  }
+}
+
+@utility fill-step-* {
+  --fill-step: --value(integer);
+}
+
+@utility animate-fill-in {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fill-in 360ms var(--ease-out-soft) backwards;
+    animation-delay: calc(200ms + var(--fill-step, 0) * 110ms);
+  }
+}
+
+@utility animate-fill-x {
+  @media (prefers-reduced-motion: no-preference) {
+    transform-origin: left;
+    animation: grow-x 160ms ease-out backwards;
+    animation-delay: calc(200ms + var(--fill-step, 0) * 110ms);
+  }
+}
+
+/* SVG ring (pathLength 100): fills from empty on load. `backwards`, so later changes can
+   transition instead of being held by the finished animation. */
+@utility animate-ring-fill {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: ring-fill 1400ms var(--ease-out-soft) 200ms backwards;
+  }
+}
+
+@utility animate-beacon {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: beacon 1800ms var(--ease-out-soft) infinite;
   }
 }
 

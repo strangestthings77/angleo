@@ -26,8 +26,18 @@ export function Field({
   );
 }
 
-export function SubmitButton({ children, pending }: { children: string; pending: string }) {
-  const { pending: isPending } = useFormStatus();
+export function SubmitButton({
+  children,
+  pending,
+  busy = false,
+}: {
+  children: string;
+  pending: string;
+  /** Keep the pending label after the action returns (e.g. while the page navigates away). */
+  busy?: boolean;
+}) {
+  const { pending: submitting } = useFormStatus();
+  const isPending = submitting || busy;
   return (
     <button
       type="submit"

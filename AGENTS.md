@@ -113,6 +113,12 @@ BookingWidget (client) → GET /api/booking/slots → lib/cal.ts → Cal.com GET
 ```
 
 - **Env:** `CAL_API_KEY` (server only — never `NEXT_PUBLIC_`), `CAL_EVENT_TYPE_ID`.
+- **Only `/umow-lekcje` talks to Cal.com, and only on www.angleo.pl.** `calEnabled()` (`lib/cal.ts`)
+  is true on Vercel production or with `CAL_ENABLED=1`; elsewhere (dev, builds, previews) the
+  booking page shows a note instead of the calendar. Every environment shares one API key and
+  its limit (120 requests / min) — a 2026-12 burst of 130 `/panel` renders, each calling Cal.com,
+  hit it. Nothing else may call Cal.com: lesson length is copy (`site.booking.lessonLength`,
+  FAQ answer) — keep it in step with the event type's duration (45 min).
 - **Booking window = Cal.com's setting** (event type → Limits → "Limit future bookings"; Nicole
   changes it there, the site follows within minutes). `getBookingHorizonDays()` (`lib/cal.ts`)
   turns it into an outer bound — calendar/business days as set, 90 for rolling windows, a date
@@ -125,15 +131,12 @@ BookingWidget (client) → GET /api/booking/slots → lib/cal.ts → Cal.com GET
 - **Signed-in booking:** `/umow-lekcje` reads the session (`getViewer()`, inside Suspense). Signed-in
   users don't see name/email fields; `/api/booking` takes both from the account and ignores
   client values. The timing trap applies to anonymous visitors only.
-- **Next lesson:** `/panel` shows `NextLessonCard` only when Cal.com has ≥1 upcoming booking for
-  the student's email (`getUpcomingLessons()`, `GET /v2/bookings`, version `2026-05-01`) —
-  live, so reschedules/cancellations made from Cal emails are reflected.
 - **Spam:** honeypot field `website`, 3 s timing trap (`renderedAt`), rate limit 5 bookings /
   10 min / IP and 60 slot queries / min / IP (per instance — best effort on serverless).
 - **Time zones:** the widget uses the visitor's browser time zone; Cal returns slots grouped
   by local date in that zone. Date math in `components/booking/dates.ts` is UTC-only.
-- The event type (duration, online, booking window) is read once via `getEventType()`, `'use cache'`
-  with `cacheLife('minutes')`.
+- The event type (for the booking window) is read via `getEventType()`, `'use cache'` with
+  `cacheLife('minutes')`.
 
 ## SEO
 
@@ -174,7 +177,7 @@ BookingWidget (client) → GET /api/booking/slots → lib/cal.ts → Cal.com GET
 proxy.ts → lib/supabase/proxy.ts   refreshes the session cookie; /panel, /admin → /logowanie if signed out
                                    (never redirects away from /logowanie — that caused a reload loop)
 lib/supabase/server.ts             server client (Server Components, Actions, Route Handlers)
-lib/supabase/client.ts             browser client — only for exercise autosave + Realtime
+lib/supabase/client.ts             browser client — only for autosave RPCs (exercises, word status) + Realtime
 lib/auth.ts                        DAL: getCurrentUser, requireUser, requireAdmin, getMyWords, getStudents
 lib/exercise.ts · lib/exercises.ts gap-fill format/parser (shared) · exercise reads (server-only)
 lib/auth-actions.ts                Server Actions: signIn, signUp, signOut
@@ -182,46 +185,98 @@ app/auth/callback/route.ts         email-link landing (PKCE code or token_hash) 
 supabase/migrations/               schema as code — profiles (role), is_admin(), words + RLS
 ```
 
-- **Routes:** `/logowanie`, `/rejestracja`, `/panel` (student: exercises + words), `/panel/cwiczenia/[id]`,
+- **Routes:** `/logowanie`, `/rejestracja`, `/reset-hasla`, `/nowe-haslo`, `/panel` (student: exercises + words), `/panel/cwiczenia/[id]`,
   `/admin` (admin: all students), `/admin/uczniowie/[id]` (one student),
   `/admin/uczniowie/[id]/cwiczenia/[exerciseId]` (live view). All `noindex` and excluded from the sitemap.
-- **Sign-up is off** (`SIGN_UP_ENABLED` in `lib/student-area.ts`): `/rejestracja` redirects to
-  `/logowanie`, `signUp()` refuses, and Nicole adds students in Supabase → Authentication → Users →
-  Add user (no name — the list falls back to email). Lock it in Supabase too ("Allow new users to
-  sign up" off) — the publishable key is public. `STUDENT_AREA_ENABLED` hides sign-in and `/panel`.
+- **Sign-up with approval** (`SIGN_UP_ENABLED` in `lib/student-area.ts`): `/rejestracja` (name,
+  e-mail, password) → Supabase sends the confirmation link → `/auth/callback` → `/panel`, which
+  shows `WaitingForApproval` until Nicole approves the account. `profiles.approved_at` (null =
+  waiting; migration `20261207120000`, older accounts were set approved); `CurrentUser.approved`.
+  `/admin` lists waiting sign-ups at the top (`PendingStudents`): **Zatwierdź** →
+  `approve_student()`, **Odrzuć** → `reject_student()` deletes the account (waiting ones only —
+  approved accounts can't be deleted that way). Both are security definer, admin only. Accounts
+  Nicole adds in Supabase → Authentication → Users also start as waiting — approve them in
+  `/admin`. Needs Supabase → Authentication → "Allow new users to sign up" **on**.
+  `STUDENT_AREA_ENABLED` hides sign-in and `/panel`.
+- **Password reset:** "Nie pamiętasz hasła?" on `/logowanie` → `/reset-hasla` (`requestPasswordReset`,
+  same answer whether the address exists) → e-mail link → `/auth/callback?next=/nowe-haslo` (a
+  failed link goes back to `/reset-hasla?blad=link`) → `/nowe-haslo` (`updatePassword`, typed twice)
+  → `/panel` or `/admin`. The default e-mail link is PKCE: it works in the browser that asked for
+  it. Supabase → Authentication → URL Configuration must allow `<site>/auth/callback**`.
 - **Roles:** every sign-up gets a `profiles` row with `role = 'student'` (trigger). Promote an
   admin from the terminal (uses the CLI login, no DB password):
   `pnpm exec supabase db query --linked "update public.profiles set role = 'admin' where email = '…';"`
   — or run the same `update` in the Supabase SQL editor. Current admin: Nicole Kurek.
   There are no update policies, so users can never change their own role.
-- **Lessons & levels:** `profiles.lessons_completed` (0–1000). Level = ⌊lessons / 10⌋ + 1 —
-  the rule lives only in `lib/progress.ts`. Students see `ProgressInline` under their name on `/panel` (admins see the level above `LessonsEditor`, beside the student's name); admins edit
-  per student on `/admin` (`LessonsEditor` → `setStudentLessons` action → DB function
-  `set_student_lessons()`, which re-checks `is_admin()` and touches only that column).
+- **Progress card — rewards only (no levels, lesson counts, dates, daily streak, or "words left
+  before the lesson" — all tried and dropped 2026-12; the last made students dread the lesson):**
+  `BadgeCard` beside the panel tabs (`Tabs` `aside`). Circle = words the student knows ("umiesz":
+  Umiem + Za łatwe, `lib/mastery.ts` — only ever grows; Umiem in Nauka or a good Sprawdzian
+  answer adds one). Bar = the same count on numbered stones that get further apart set by set: 5 · 10 · 15 · 20 · 25,
+  then 35 · 45 · 55 · 65 · 75, then 90 … 150, each set's step +5 (`badgeTrack()`, tested); the
+  path into the next stone fills partly. Every stone is a badge; the star pill shows the count,
+  and passing one on the page pops it ("Nowa odznaka — 10 słówek!"). Below, one line: weeks in a row with _any_
+  practice (3 words is enough; alive until Sunday). Never show what's missing. Practice log:
+  `practice_days` (one row per student per Warsaw day, `words` practised, migration
+  `20261206210000`; a good-answers column was tried and dropped, `20261206230000`); the only write
+  is `log_practice(1)` from `usePractice()` (each Nauka rating, each Sprawdzian answer) →
+  `PRACTICE_EVENT`. Ratings move the card live through `WORD_STATUS_EVENT` (`announceStatus()` /
+  `useRated()`, shared by Nauka, Sprawdzian and the card). Streak rules in `lib/practice.ts`
+  (tested). Nicole sees `MasteryBar` on the admin student page and a mastered count in the
+  `/admin` list. `profiles.lessons_completed` and `set_student_lessons()` are left in the DB but
+  unused; `level_steps` was dropped (`20261206200000`).
 - **Words:** added by the admin per student (`words.student_id`); the starter set was removed
-  (migration `20261018170000`). `student_id = null` would still show to every student. `WordCard` shows the
-  English side only; the Polish translation appears on hover (pointer) or tap/Enter (touch, keyboard).
+  (migration `20261018170000`). `student_id = null` would still show to every student. `WordCard` (Słówka, for
+  checking) shows the English word with the Polish translation blurred until hover (pointer) or
+  tap/Enter (touch, keyboard) — no flip.
   **Live toast:** `NewWordToasts` on `/panel` listens for `words` inserts for the student (Realtime,
   migration `20261120120000`; joins with the student's token like `LiveExerciseView`), shows
-  "Nowe słówko" top-right for 10 s and `router.refresh()`es so the Słówka tab updates.
+  "Nowe słówko" top-right for 10 s and `router.refresh()`es so the Słówka tab updates. Inserts are
+  batched (1 s): one refresh per batch, and a batch of 3+ (bulk import) shows no toasts.
+  **Categories:** optional `words.category` (free text, 1–60 chars, migration `20261206120000`).
+  `AddWordForm` keeps the last category between saves and suggests the student's existing ones.
+  `CategoryFilter` chips (Nauka, Sprawdzian, Słówka): "Wszystkie", "Nowe · <day>" (Nicole's latest
+  batch = every word added on the most recent Warsaw calendar day, from `words.created_at`; hidden
+  when all words share that day), "Do powtórki", "Umiem", "Za łatwe", the categories oldest
+  first, "Pozostałe" = none — keys and counts in `lib/word-categories.ts`. Cards and the admin
+  list show "dodane <day>" (`formatAdded()`).
+  No rename UI: rename with `update public.words set category = '…' where category = '…'`.
+- **Nauka** (`WordStudy`): flashcards PL → EN — question box (first meaning large, alternatives
+  small), answer box blurred until "Sprawdź", then "Umiem" / "Do powtórki" / "Za łatwe — nie
+  pokazuj więcej"; "Wróć" returns to the category chips. Saved in `words.learning_status`
+  (`known` / `repeat` / `easy`, migrations `20261206140000`, `20261206160000`) through
+  `set_word_status()` — the student's only write on `words`, own words, that column only.
+  Known words leave Nauka (except under "Umiem"); a repeat card comes back 4 cards later; easy
+  words are out of every tab except the "Za łatwe" chip (re-rating there undoes it). The admin's
+  word list shows the rating. A right Sprawdzian answer (or "Miałem(-am) rację") sets Umiem too
+  (never downgrades Za łatwe).
 - **Lessons (notes):** `lessons` table — numbered per student (`create_lesson()` = max + 1, admin
   only), optional topic, one shared Tiptap document (`content` jsonb, StarterKit minus link/code).
-  Not the same as `lessons_completed` (the level counter). `LessonEditor` is shared by
+  Not the same as `lessons_completed` (an old, unused counter). `LessonEditor` is shared by
   `/panel/lekcje/[id]` and `/admin/uczniowie/[id]/lekcje/[lessonId]`: autosave through
   `save_lesson_content()` (throttled 400 ms, no direct table writes), the other side follows via
   Realtime. Last write wins; a side with unsaved typing ignores incoming versions. Tiptap pinned
   to 3.32.3; content styles in `app/styles/utilities/editor.css` (`.lesson-prose`).
-- **Panel tabs:** Lekcje (lesson cards) · Ćwiczenia (gap-fill list) · Słówka (flip cards) · Test słówek (`WordQuiz`).
+- **Panel tabs:** Nauka (`WordStudy`) · Sprawdzian (`WordQuiz`, PL → EN typing: Polish meaning shown, English typed; the English example appears only after answering) · Słówka (tiles, translation blurred until hover/tap).
+  Lekcje and Ćwiczenia are hidden (`PANEL_LESSONS_TAB` / `PANEL_EXERCISES_TAB` in
+  `lib/student-area.ts`); their routes and the admin side still work.
   `components/ui/Tabs.tsx` is the accessible tabs primitive (arrow keys, `#hash` deep link).
 - **Word test answers** (`lib/answer-check.ts`, tested in `answer-check.test.ts`): case, spacing,
   punctuation and Polish diacritics are ignored; `a / b` = alternatives; `(…)` = optional part;
-  small typos → "Prawie dobrze" (none for ≤4 letters). On a miss the student can overrule
-  ("Miałem(-am) rację") — self-study, so honesty-based. Results aren't stored yet.
+  small typos → "Prawie dobrze" (none for ≤4 letters). Sprawdzian checks English (`lang: 'en'`):
+  leading "to" / articles and someone/something are optional, and typing another of the
+  student's own words is wrong, never a typo (employer ≠ employee). Polish answers (`lang: 'pl'`)
+  also accept another form of the word → "form" ("nuda" for "nudny", rough stemmer `stem()`).
+  "Other" = a different English word with the same Polish meaning: one of the student's own
+  words (`synonym()` in `WordQuiz`) or, on a miss, a dictionary lookup of the typed word in the
+  browser (`meansPrompt()`). On a miss the student can overrule ("Miałem(-am) rację") —
+  self-study, so honesty-based. Results aren't stored.
 - **Dictionary (EN→PL):** `public.dictionary` — 122k senses from Polish Wiktionary via kaikki.org
   (CC BY-SA 4.0, credit via `DICTIONARY_CREDIT`). Refresh with `pnpm dict:import` (streams the
   ~130 MB dump, ~2 min, replaces the table). Lookup key = `normaliseTerm()` ("to loop someone in"
   → "loop in"). Used for the admin's **Podpowiedz** chips (`suggestTranslations`) and for the
-  test's "other" verdict: a real meaning of the word that isn't the lesson's one still counts.
+  test's "other" verdict: the typed English word is looked up and counts when one of its senses
+  matches the Polish prompt ("firm" for "firma" when the lesson taught "company").
   Readable by signed-in users only (RLS).
 - **Exercises (gap-fill):** the admin writes text with `[[answer]]` gaps on the student's page —
   `[[enquiry|q]]` reveals a letter, `[[attend|3]]` the 3rd letter, `[[enquiry/inquiry]]`
@@ -240,6 +295,8 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   `update_exercise()` keeps typed answers by gap number and re-grades a submitted attempt
   (`grade_exercise()`, shared with `submit_exercise()`). Keep `normaliseGap()` in sync with SQL.
 - **Session checks:** proxy and `getCurrentUser()` both use `auth.getClaims()` so they agree.
+  A signed-in visitor on `/logowanie` is sent on by the page (`RedirectIfSignedIn`, same check
+  as `/panel`), never by the proxy.
   A failed profile read throws (→ `app/panel/error.tsx`), it never redirects.
 - **One browser = one account.** The session is one cookie per site; to test admin and student
   side by side, use a second browser or a private window.
@@ -316,9 +373,12 @@ All in `app/styles/motion.css` — no animation library. Every effect is disable
 | `header-scrolled`                 | Header gains shadow over the first 120px of scroll (`scroll(root)`)                           |
 | `details-animate`                 | `<details>` open/close via `::details-content` + `interpolate-size`                           |
 | `animate-fade`                    | 280ms fade for UI state swaps (booking steps, times, menu icon)                               |
+| `animate-beacon`                  | Soft expanding ring, looping — marks the next stone on the card's path (`BadgeCard`)          |
+| `animate-fill-in/-x/ring-fill`    | Card path fills in place on load, stone → path → stone (`fill-step-N` × 110ms); ring too      |
+| `animate-grow-x`                  | A bar filling from the left on load (`MasteryBar`)                                            |
 | `<ViewTransition>`                | In `MainLayout`: route-change crossfade (`.page` class); header anchored via `vt-header`      |
 
-Rules: animate only transform/opacity (accordion height is the one exception); hovers use
+Rules: animate only transform/opacity (accordion height and the streak ring's stroke are the exceptions); hovers use
 Tailwind `hover:` (pointer devices only); buttons press to `scale-97`; no marquees/carousels.
 
 ## Conventions
@@ -371,23 +431,23 @@ new tokens, one-line gotchas. When a section outgrows this file, move it to
 
 ## Features
 
-| Route                                                 | Sections                                                           | Notes                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `/`                                                   | Hero, Credentials, Offer, Topics, LatestPosts, Quote, BookingCta   | `#tematy` anchor; featured = `featuredSlug`      |
-| `/blog`                                               | BlogHeader + CategoryChips, FeaturedPost, PostGrid                 |                                                  |
-| `/blog/[slug]`                                        | ArticleHeader, MDX body, AuthorBox, RelatedPosts, BookingCta       | Unknown slug → `notFound()` (200 + noindex, PPR) |
-| `/blog-post-categories/[slug]`                        | BlogHeader (active chip), PostGrid                                 | Old Webflow URL scheme kept, incl. `logistyka-2` |
-| `/o-mnie`                                             | AboutHero, AboutDetails, Quote, BookingCta                         |                                                  |
-| `/umow-lekcje`                                        | Header, ContactCards                                               | Booking = Google Apps Script calendar            |
-| `/cwiczenia`                                          | ExercisesPreview, public exercise cards                            | Public in every environment                      |
-| `/cwiczenia/[slug]`                                   | PublicExercisePlayer                                               | No login required                                |
-| `/panel`                                              | Name + ProgressInline, NextLessonCard, Tabs (exercises/words/test) | Session read inside `<Suspense>`                 |
-| `/panel/cwiczenia/[id]`                               | ExercisePlayer                                                     | Autosave + submit; result view once submitted    |
-| `/panel/lekcje/[id]`                                  | LessonEditor                                                       | Shared notes, live with the admin                |
-| `/admin/uczniowie/[id]/lekcje/[lessonId]`             | LessonEditor, DeleteLessonButton                                   | Same document as the student's                   |
-| `/admin/uczniowie/[id]`                               | Name + LessonsEditor (level), lessons, ExerciseForm, AddWordForm   | Exercise list: live view, edit, reopen, delete   |
-| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]`        | LiveExerciseView                                                   | Realtime on `exercise_attempts`                  |
-| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]/edytuj` | ExerciseForm (edit mode)                                           | Warns if the student started / submitted         |
+| Route                                                 | Sections                                                         | Notes                                            |
+| ----------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------ |
+| `/`                                                   | Hero, Credentials, Offer, Topics, LatestPosts, Quote, BookingCta | `#tematy` anchor; featured = `featuredSlug`      |
+| `/blog`                                               | BlogHeader + CategoryChips, FeaturedPost, PostGrid               |                                                  |
+| `/blog/[slug]`                                        | ArticleHeader, MDX body, AuthorBox, RelatedPosts, BookingCta     | Unknown slug → `notFound()` (200 + noindex, PPR) |
+| `/blog-post-categories/[slug]`                        | BlogHeader (active chip), PostGrid                               | Old Webflow URL scheme kept, incl. `logistyka-2` |
+| `/o-mnie`                                             | AboutHero, AboutDetails, Quote, BookingCta                       |                                                  |
+| `/umow-lekcje`                                        | Header, ContactCards                                             | Booking = Google Apps Script calendar            |
+| `/cwiczenia`                                          | ExercisesPreview, public exercise cards                          | Public in every environment                      |
+| `/cwiczenia/[slug]`                                   | PublicExercisePlayer                                             | No login required                                |
+| `/panel`                                              | Name, Tabs (Nauka/Sprawdzian/Słówka) + BadgeCard beside them     | Session read inside `<Suspense>`                 |
+| `/panel/cwiczenia/[id]`                               | ExercisePlayer                                                   | Autosave + submit; result view once submitted    |
+| `/panel/lekcje/[id]`                                  | LessonEditor                                                     | Shared notes, live with the admin                |
+| `/admin/uczniowie/[id]/lekcje/[lessonId]`             | LessonEditor, DeleteLessonButton                                 | Same document as the student's                   |
+| `/admin/uczniowie/[id]`                               | Name + MasteryBar, lessons, ExerciseForm, AddWordForm            | Exercise list: live view, edit, reopen, delete   |
+| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]`        | LiveExerciseView                                                 | Realtime on `exercise_attempts`                  |
+| `/admin/uczniowie/[id]/cwiczenia/[exerciseId]/edytuj` | ExerciseForm (edit mode)                                         | Warns if the student started / submitted         |
 
 <!-- BEGIN:altalogy/mcp -->
 

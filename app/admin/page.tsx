@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { PanelBar } from '@/components/auth/PanelBar';
 import { PanelSkeleton } from '@/components/auth/PanelSkeleton';
+import { PendingStudents } from '@/components/admin/PendingStudents';
 import { Eyebrow } from '@/components/text/Eyebrow';
 import { Heading } from '@/components/text/Heading';
-import { LessonsEditor } from '@/components/progress/LessonsEditor';
 import { Container } from '@/components/ui/Container';
 import { ArrowRightIcon } from '@/components/ui/Icon';
 import { MainLayout } from '@/layouts/MainLayout';
@@ -38,13 +38,17 @@ const dateFormat = new Intl.DateTimeFormat('pl-PL', {
 
 async function AdminDashboard() {
   const user = await requireAdmin();
-  const students = await getStudents();
+  const all = await getStudents();
+  const waiting = all.filter((s) => s.approvedAt === null);
+  const students = all.filter((s) => s.approvedAt !== null);
 
   return (
     <>
       <PanelBar user={user} area="admin" />
 
       <Container className="flex flex-col gap-10 py-section">
+        {waiting.length > 0 && <PendingStudents students={waiting} />}
+
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
           <div className="flex flex-col gap-4">
             <Eyebrow>Uczniowie</Eyebrow>
@@ -62,8 +66,8 @@ async function AdminDashboard() {
 
         {students.length === 0 ? (
           <p className="rounded-3xl border border-dashed border-border p-8 text-foreground-muted">
-            Nikt jeszcze nie ma konta. Konto ucznia dodasz w Supabase → Authentication → Users → Add
-            user.
+            Nikt jeszcze nie ma zatwierdzonego konta. Uczniowie zakładają je na /rejestracja, a Ty
+            zatwierdzasz je tutaj.
           </p>
         ) : (
           <div className="animate-fade overflow-x-auto rounded-3xl border border-border bg-surface">
@@ -77,7 +81,7 @@ async function AdminDashboard() {
                     E-mail
                   </th>
                   <th scope="col" className="px-6 py-4 font-medium">
-                    Postęp (lekcje)
+                    Opanowane słówka
                   </th>
                   <th scope="col" className="px-6 py-4 font-medium">
                     Dołączył(a)
@@ -105,7 +109,21 @@ async function AdminDashboard() {
                       </a>
                     </td>
                     <td className="px-6 py-4">
-                      <LessonsEditor studentId={student.id} lessons={student.lessons} />
+                      {student.mastery.total === 0 ? (
+                        <span className="text-foreground-muted">Brak słówek</span>
+                      ) : (
+                        <span className="tabular-nums">
+                          <span className="font-medium text-foreground">
+                            {student.mastery.mastered}
+                          </span>
+                          <span className="text-foreground-muted">
+                            {' '}
+                            / {student.mastery.total}
+                            {student.mastery.learning > 0 &&
+                              ` · do powtórki ${student.mastery.learning}`}
+                          </span>
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-4 text-foreground-muted tabular-nums">
                       {dateFormat.format(new Date(student.createdAt))}

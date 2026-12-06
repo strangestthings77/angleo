@@ -1,5 +1,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
+import { masteryFor, type Mastery } from '@/lib/mastery';
 import { createClient } from '@/lib/supabase/server';
 
 /** Data Access Layer for the student area: every read re-checks the session server-side. */
@@ -10,7 +11,8 @@ export type CurrentUser = {
   email: string;
   name: string | null;
   role: Role;
-  lessons: number;
+  /** Nicole approved the account (always true for admins). Waiting accounts see a notice. */
+  approved: boolean;
 };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
@@ -22,7 +24,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('full_name, role, lessons_completed')
+    .select('full_name, role, approved_at')
     .eq('id', claims.sub)
     .single();
   // A failed read is an error, not "signed out" — redirecting here could loop with the proxy.
@@ -33,7 +35,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     email: typeof claims.email === 'string' ? claims.email : '',
     name: profile.full_name ?? null,
     role: (profile.role as Role | undefined) ?? 'student',
-    lessons: profile.lessons_completed ?? 0,
+    approved: profile.role === 'admin' || profile.approved_at !== null,
   };
 }
 
@@ -58,25 +60,35 @@ export async function requireAdmin(): Promise<CurrentUser> {
   return user;
 }
 
+export type WordStatus = 'known' | 'repeat' | 'easy';
+
 export type Word = {
   id: number;
   term: string;
   translation: string;
   example: string | null;
+  /** Lesson topic the word belongs to (filter + per-category test); null = uncategorised. */
+  category: string | null;
+  /** Student's own rating from Nauka: "Umiem" / "Do powtórki" / "Za łatwe"; null = not rated. */
+  status: WordStatus | null;
+  /** When Nicole added it (ISO timestamp) — "dodane …" and the "Nowe" chip. */
+  addedAt: string;
   /** true = added for this student, false = shared starter word. */
   personal: boolean;
-  /** Other Polish meanings from the dictionary (word test only). */
-  alternatives?: string[];
 };
 
-const WORD_COLUMNS = 'id, term, translation, example, student_id';
+const WORD_COLUMNS =
+  'id, term, translation, example, category, learning_status, student_id, created_at';
 
 type WordRow = {
   id: number;
   term: string;
   translation: string;
   example: string | null;
+  category: string | null;
+  learning_status: WordStatus | null;
   student_id: string | null;
+  created_at: string;
 };
 
 const toWord = (w: WordRow): Word => ({
@@ -84,6 +96,9 @@ const toWord = (w: WordRow): Word => ({
   term: w.term,
   translation: w.translation,
   example: w.example,
+  category: w.category,
+  status: w.learning_status,
+  addedAt: w.created_at,
   personal: w.student_id !== null,
 });
 
@@ -106,23 +121,37 @@ export type StudentRow = {
   email: string;
   name: string | null;
   createdAt: string;
-  lessons: number;
+  /** null = signed up and waiting for Nicole's approval. */
+  approvedAt: string | null;
 };
 
-export async function getStudents(): Promise<StudentRow[]> {
+/** A student in the admin list, with how many of their words they've mastered. */
+export type StudentListRow = StudentRow & { mastery: Mastery };
+
+export async function getStudents(): Promise<StudentListRow[]> {
   await requireAdmin();
   const supabase = await createClient();
-  const { data } = await supabase
-    .from('profiles')
-    .select('id, email, full_name, created_at, lessons_completed')
-    .eq('role', 'student')
-    .order('created_at', { ascending: false });
+  const [{ data }, { data: words }] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, email, full_name, created_at, approved_at')
+      .eq('role', 'student')
+      .order('created_at', { ascending: false }),
+    supabase.from('words').select('student_id, learning_status').not('student_id', 'is', null),
+  ]);
+  const statuses = new Map<string, { status: WordStatus | null }[]>();
+  for (const w of words ?? []) {
+    const list = statuses.get(w.student_id) ?? [];
+    list.push({ status: w.learning_status as WordStatus | null });
+    statuses.set(w.student_id, list);
+  }
   return (data ?? []).map((p) => ({
     id: p.id,
     email: p.email,
     name: p.full_name,
     createdAt: p.created_at,
-    lessons: p.lessons_completed ?? 0,
+    approvedAt: p.approved_at,
+    mastery: masteryFor(statuses.get(p.id) ?? []),
   }));
 }
 
@@ -134,7 +163,7 @@ export async function getStudent(id: string): Promise<StudentDetail | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from('profiles')
-    .select('id, email, full_name, created_at, lessons_completed')
+    .select('id, email, full_name, created_at, approved_at')
     .eq('id', id)
     .eq('role', 'student')
     .maybeSingle();
@@ -144,7 +173,7 @@ export async function getStudent(id: string): Promise<StudentDetail | null> {
     email: data.email,
     name: data.full_name,
     createdAt: data.created_at,
-    lessons: data.lessons_completed ?? 0,
+    approvedAt: data.approved_at,
   };
 }
 
@@ -158,4 +187,21 @@ export async function getStudentWords(studentId: string): Promise<Word[]> {
     .eq('student_id', studentId)
     .order('id', { ascending: false });
   return (data ?? []).map(toWord);
+}
+
+/** One Warsaw day of practice: words practised (Nauka ratings + Sprawdzian answers). */
+export type PracticeDay = { day: string; words: number };
+
+/** The signed-in student's practice log (streak + daily goal), last ~13 months, newest first. */
+export async function getMyPracticeDays(): Promise<PracticeDay[]> {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const since = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const { data } = await supabase
+    .from('practice_days')
+    .select('day, words')
+    .eq('student_id', user.id)
+    .gte('day', since)
+    .order('day', { ascending: false });
+  return data ?? [];
 }

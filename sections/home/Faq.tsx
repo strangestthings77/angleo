@@ -5,33 +5,22 @@ import { Container } from '@/components/ui/Container';
 import { PlusIcon } from '@/components/ui/Icon';
 import { Section } from '@/components/ui/Section';
 import { site } from '@/content/site';
-import { getLessonInfo } from '@/lib/cal';
 import { faqGraph } from '@/lib/structured-data';
 
 /** Native <details> accordion — works without JS. */
-export async function Faq() {
+export function Faq() {
   const { faq } = site;
-  const lesson = await getLessonInfo();
-  const items = faq.items.map((item, i) =>
-    // Keep the length in sync with the Cal.com event type.
-    i === 0 && lesson
-      ? {
-          ...item,
-          a: `Lekcje trwają ${lesson.lengthInMinutes} minut i odbywają się online przez Google Meet. Link do spotkania znajdziesz w e-mailu z potwierdzeniem rezerwacji.`,
-        }
-      : item,
-  );
 
   return (
     <Section id="faq">
-      <JsonLd data={faqGraph(items)} />
+      <JsonLd data={faqGraph(faq.items)} />
       <Container className="grid gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-20">
         <div className="flex flex-col gap-8">
           <SectionHeader eyebrow={faq.eyebrow} heading={faq.heading} lead={faq.lead} />
           <ContactList />
         </div>
         <div className="reveal divide-y divide-border border-y border-border">
-          {items.map((item) => (
+          {faq.items.map((item) => (
             <details key={item.q} className="group details-animate">
               <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-medium text-foreground [&::-webkit-details-marker]:hidden">
                 {item.q}

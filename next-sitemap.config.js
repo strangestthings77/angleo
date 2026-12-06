@@ -17,6 +17,8 @@ module.exports = {
     '/admin/*',
     '/logowanie',
     '/rejestracja',
+    '/reset-hasla',
+    '/nowe-haslo',
     '/auth/*',
   ],
   robotsTxtOptions: {

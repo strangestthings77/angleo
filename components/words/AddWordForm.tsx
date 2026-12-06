@@ -5,13 +5,41 @@ import { Field, FormMessage, SubmitButton, inputClass } from '@/components/auth/
 import { addWord, suggestTranslations, type Suggestion } from '@/lib/admin-actions';
 import { DICTIONARY_CREDIT, DICTIONARY_CREDIT_URL } from '@/lib/dictionary-terms';
 
-/** Admin form: add a word for one student. Clears itself after each save. */
-export function AddWordForm({ studentId }: { studentId: string }) {
+/**
+ * Admin form: add a word for one student. Clears itself after each save, except the
+ * category — words usually come in batches from one lesson topic.
+ */
+export function AddWordForm({
+  studentId,
+  categories,
+}: {
+  studentId: string;
+  /** The student's existing categories, offered as suggestions. */
+  categories: string[];
+}) {
   const [state, action] = useActionState(addWord, undefined);
+  // Controlled, so React's post-action form reset leaves it alone.
+  const [category, setCategory] = useState('');
 
   return (
     <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="studentId" value={studentId} />
+      <Field label="Kategoria" hint="opcjonalnie — np. temat lekcji">
+        <input
+          name="category"
+          maxLength={60}
+          autoComplete="off"
+          list="word-categories"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          className={inputClass}
+        />
+        <datalist id="word-categories">
+          {categories.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+      </Field>
       {/* Re-keying on success resets the fields for the next word. */}
       <WordFields key={state?.ok ?? 'new'} />
       <FormMessage error={state?.error} notice={state?.ok ? 'Dodano słówko.' : undefined} />

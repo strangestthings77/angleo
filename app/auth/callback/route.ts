@@ -2,7 +2,9 @@ import type { EmailOtpType } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 
-/** Landing for email links (sign-up confirmation, magic links): exchanges the code for a session. */
+/**
+ * Landing for email links (sign-up confirmation, password reset): exchanges the code for a session.
+ */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const nextParam = searchParams.get('next') ?? '/panel';
@@ -19,5 +21,7 @@ export async function GET(request: NextRequest) {
       ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
       : { error: new Error('missing code') };
 
-  return NextResponse.redirect(new URL(error ? '/logowanie?blad=link' : next, origin));
+  // A broken reset link goes back to the reset form (to ask for a new one), others to sign-in.
+  const failed = next === '/nowe-haslo' ? '/reset-hasla?blad=link' : '/logowanie?blad=link';
+  return NextResponse.redirect(new URL(error ? failed : next, origin));
 }

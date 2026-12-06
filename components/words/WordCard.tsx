@@ -1,48 +1,67 @@
 'use client';
 
 import { useState } from 'react';
-import type { Word } from '@/lib/auth';
+import { EyeIcon } from '@/components/ui/Icon';
+import type { Word, WordStatus } from '@/lib/auth';
+import { formatAdded } from '@/lib/word-categories';
+
+const STATUS_LABEL: Record<WordStatus, string> = {
+  known: 'Umiem',
+  repeat: 'Do powtórki',
+  easy: 'Za łatwe',
+};
 
 /**
- * Flip card: the English side shows by default; the translation appears only on hover
- * (pointer devices) or after a tap/click/Enter (touch and keyboard).
+ * Słówka tile — for checking, not learning: the English word, and the Polish translation
+ * blurred until hover (pointer devices) or a tap / Enter (touch, keyboard).
  */
 export function WordCard({ word }: { word: Word }) {
-  const [flipped, setFlipped] = useState(false);
+  const [shown, setShown] = useState(false);
 
   return (
     <button
       type="button"
-      aria-pressed={flipped}
-      aria-label={`${word.term} — ${flipped ? 'ukryj' : 'pokaż'} tłumaczenie`}
-      onClick={() => setFlipped((v) => !v)}
-      className="group block h-full w-full rounded-3xl text-left perspective-distant focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+      aria-pressed={shown}
+      onClick={() => setShown((v) => !v)}
+      className="group flex h-full w-full flex-col gap-4 rounded-3xl border border-border bg-surface p-5 text-left transition-colors duration-200 hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
     >
-      <span
-        data-flipped={flipped}
-        className="grid h-full transition-transform duration-500 ease-out-soft transform-3d group-hover:rotate-y-180 data-[flipped=true]:rotate-y-180 motion-reduce:transition-none"
-      >
-        {/* Front — English */}
-        <span className="col-start-1 row-start-1 flex min-h-48 flex-col gap-3 rounded-3xl border border-border bg-surface p-6 backface-hidden">
-          <span className="font-serif text-title tracking-display text-foreground">
-            {word.term}
+      <span className="flex items-start justify-between gap-3">
+        <span className="font-serif text-title tracking-display text-foreground">{word.term}</span>
+        {word.status && (
+          <span className="mt-1 shrink-0 rounded-full bg-surface-muted px-2.5 py-1 text-xs text-foreground-muted">
+            {STATUS_LABEL[word.status]}
           </span>
-          {word.example && (
-            <span className="text-sm/6 text-foreground-muted italic">{word.example}</span>
-          )}
-          <span className="mt-auto text-xs text-foreground-muted/80">
-            Najedź lub dotknij, aby zobaczyć tłumaczenie
-          </span>
-        </span>
+        )}
+      </span>
 
-        {/* Back — Polish */}
-        <span className="col-start-1 row-start-1 flex min-h-48 rotate-y-180 flex-col justify-center gap-3 rounded-3xl bg-foreground p-6 text-background backface-hidden">
-          <span className="text-xs font-medium tracking-eyebrow text-accent-light uppercase">
-            Tłumaczenie
-          </span>
-          <span className="font-serif text-title tracking-display">{word.translation}</span>
-          <span className="text-sm text-inverse-muted">{word.term}</span>
+      <span
+        data-shown={shown}
+        className="flex flex-col gap-1 rounded-2xl bg-surface-muted px-4 py-3 transition-colors duration-200 group-hover:bg-accent/10 data-[shown=true]:bg-accent/10"
+      >
+        <span className="inline-flex items-center gap-1.5 text-xs tracking-eyebrow text-foreground-muted uppercase">
+          <EyeIcon size={12} />
+          Po polsku
         </span>
+        <span
+          aria-hidden={!shown}
+          className={`text-base transition-[filter,color] duration-200 ease-out motion-reduce:transition-none ${
+            shown
+              ? 'text-accent blur-none'
+              : 'text-foreground/70 blur-sm select-none group-hover:text-accent group-hover:blur-none group-hover:select-text'
+          }`}
+        >
+          {word.translation}
+        </span>
+        {!shown && <span className="sr-only">ukryte — naciśnij, aby pokazać</span>}
+      </span>
+
+      {word.example && (
+        <span className="text-sm/6 text-foreground-muted italic">{word.example}</span>
+      )}
+
+      <span className="mt-auto text-xs text-foreground-muted/80">
+        dodane {formatAdded(word.addedAt)}
+        {word.category && ` · ${word.category}`}
       </span>
     </button>
   );
