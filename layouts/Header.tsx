@@ -1,7 +1,6 @@
 import Link from 'next/link';
-import { Suspense } from 'react';
 import { PendingSignupsBadge } from '@/components/admin/PendingSignupsBadge';
-import { AccountNavLink, SignedOutAccountLink } from '@/components/auth/AccountNavLink';
+import { AccountNavLink } from '@/components/auth/AccountNavLink';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { site } from '@/content/site';
@@ -23,10 +22,8 @@ export function Header() {
           </span>
         </Link>
         <div className="flex items-center gap-3 lg:gap-6">
-          {/* Nicole only: sign-ups waiting for approval. Reads the session, so it streams in. */}
-          <Suspense>
-            <PendingSignupsBadge />
-          </Suspense>
+          {/* Nicole only: sign-ups waiting for approval. */}
+          <PendingSignupsBadge />
           <nav aria-label="Główna nawigacja" className="hidden items-center gap-6 md:flex lg:gap-8">
             <ul className="flex items-center gap-6 text-sm lg:gap-8">
               {visibleNavItems.map((item) => (
@@ -40,16 +37,12 @@ export function Header() {
                 </li>
               ))}
             </ul>
-            <Suspense fallback={<SignedOutAccountLink />}>
-              <AccountNavLink />
-            </Suspense>
+            <AccountNavLink />
             <Button href={site.cta.href} className="h-10 px-5">
               {site.cta.label}
             </Button>
           </nav>
-          <Suspense>
-            <AccountNavLink mobile />
-          </Suspense>
+          <AccountNavLink mobile />
           <MobileMenu items={menuItems} cta={site.cta} />
         </div>
       </Container>

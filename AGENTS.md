@@ -193,7 +193,7 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   shows `WaitingForApproval` until Nicole approves the account. `profiles.approved_at` (null =
   waiting; migration `20261207120000`, older accounts were set approved); `CurrentUser.approved`.
   Nicole sees a brass "Do zatwierdzenia: N" badge in the header on every page (`PendingSignupsBadge`,
-  in its own `<Suspense>`; nothing for anyone else) linking to `/admin#do-zatwierdzenia`, where
+  counted in the browser via `useAccount`; nothing for anyone else) linking to `/admin#do-zatwierdzenia`, where
   `/admin` lists waiting sign-ups at the top (`PendingStudents`): **Zatwierdź** →
   `approve_student()`, **Odrzuć** → `reject_student()` deletes the account (waiting ones only —
   approved accounts can't be deleted that way). Both are security definer, admin only. Accounts
@@ -247,6 +247,14 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   **Editing:** the admin word list is a table edited in place (`WordTable`): click a field, Enter
   or leaving it saves that one field (`updateWordField()`), Escape undoes; ✕ deletes after a
   confirm. The student's rating stays. Stacked rows below `lg`.
+  **Pasting many:** "Wklej kilka słówek naraz" (`PasteWords`, above the table): entries split by
+  `,` `;` or new lines, translation after " - " / "=" / ":" (`parseWordList()`, `lib/word-paste.ts`,
+  tested; max 50). Missing translations are filled from the dictionary's first meaning (marked "ze
+  słownika"), words already on the list are flagged; Nicole checks, then `addWords()` inserts them
+  last-first so they sit at the top of the list (newest first) in pasted order.
+  **Language:** both forms have "Wpisuję po angielsku / po polsku" (`LanguagePicker`). Polish first →
+  Podpowiedz / the paste fill suggest English (`suggestEnglish()`, `fillTranslations(…, 'pl')` →
+  `lookupPolish()`); saved the same way either way (`term` = EN, `translation` = PL).
 - **Nauka** (`WordStudy`): flashcards PL → EN — question box (first meaning large, alternatives
   small), answer box blurred until "Sprawdź", then "Umiem" / "Do powtórki" / "Za łatwe — nie
   pokazuj więcej"; "Wróć" returns to the category chips. Saved in `words.learning_status`
@@ -287,6 +295,14 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   test's "other" verdict: the typed English word is looked up and counts when one of its senses
   matches the Polish prompt ("firm" for "firma" when the lesson taught "company").
   Readable by signed-in users only (RLS).
+  **PL→EN** (`public.dictionary_pl`, migration `20261208120000`): English Wiktionary's Polish words
+  (kaikki.org "Polish" dump, ~76k words, 16 MB — the free plan has 500 MB, so keep it lean: one row
+  per word + part of speech, ≤ 8 senses, no proper names / "inflection of" lines). `term_norm` =
+  `foldPolish()` (no Polish letters — "robic" finds "robić"). `lookupPolish()` turns senses into
+  short options (`senseOptions()`: "to make (to cause …)" → "make") and merges them with the EN→PL
+  table read backwards (`reverseMatches()`, "nieprzekraczalny termin" → deadline); both tested.
+  `pnpm dict:import pl` / `en` refreshes one table only. Used when Nicole adds words in Polish;
+  credit `DICTIONARY_CREDIT_PL` (English Wiktionary + Wikisłownik).
 - **Exercises (gap-fill):** the admin writes text with `[[answer]]` gaps on the student's page —
   `[[enquiry|q]]` reveals a letter, `[[attend|3]]` the 3rd letter, `[[enquiry/inquiry]]`
   accepts several answers (`lib/exercise.ts`, tested). Stored as `exercises` (template + hints
@@ -307,12 +323,16 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   A signed-in visitor on `/logowanie` is sent on by the page (`RedirectIfSignedIn`, same check
   as `/panel`), never by the proxy.
   A failed profile read throws (→ `app/panel/error.tsx`), it never redirects.
-- **Signed in, on every page:** the header's account link (`AccountNavLink`, in `<Suspense>`)
-  becomes a pill — brass initial + "Strefa ucznia" (Nicole: "Panel admina") — linking to `/panel`
-  (`/admin`). Phones: beside the menu button; tablets (md–lg): the initial only, no room for the
-  words; the "Business English" tag by the logo shows from `xl` to make room at `lg`. Signed out:
-  the usual "Strefa ucznia" link. `getViewer()` is `cache()`d per request, so it and
-  `PendingSignupsBadge` share one session read.
+- **Signed in, on every page:** the header's account link (`AccountNavLink`) becomes a pill —
+  brass initial + "Strefa ucznia" (Nicole: "Panel admina") — linking to `/panel` (`/admin`).
+  Phones: beside the menu button; tablets (md–lg): the initial only; the "Business English" tag
+  by the logo shows from `xl` to make room at `lg`. Signed out: the usual "Strefa ucznia" link.
+  **Read in the browser** (`useAccount`): the session cookie is already there, so the pill shows
+  as soon as the page hydrates, and name + admin role (one profile read per page load) are kept
+  in `localStorage` (`angleo-account`) for the next page. Never read the session on the server in
+  the header — public pages aren't in the proxy matcher, a server read there can't refresh the
+  cookie (rotated refresh tokens get lost → signed out), and it made the pill wait ~1–3 s.
+  `SignOutButton` clears it on "Wyloguj". Display only — pages still check on the server.
 - **One browser = one account.** The session is one cookie per site; to test admin and student
   side by side, use a second browser or a private window.
 - **RLS is the security boundary.** The publishable key is public; every table has RLS on.

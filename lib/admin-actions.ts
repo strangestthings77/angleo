@@ -4,9 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth';
-import { lookupTerm, posLabel } from '@/lib/dictionary';
+import { firstMeanings, lookupPolish, lookupTerm, posLabel } from '@/lib/dictionary';
 import { parseExercise } from '@/lib/exercise';
 import { PANEL_TABS, type PanelTab } from '@/lib/student-area';
+import { MAX_PASTE, type PastedWord } from '@/lib/word-paste';
 import { createClient } from '@/lib/supabase/server';
 
 const wordSchema = z.object({
@@ -38,6 +39,72 @@ export async function addWord(_: WordFormState, formData: FormData): Promise<Wor
 
   revalidatePath(`/admin/uczniowie/${studentId}`);
   return { ok: Date.now() };
+}
+
+const pastedSchema = z.object({
+  studentId: z.uuid(),
+  words: z
+    .array(wordSchema.pick({ term: true, translation: true }))
+    .min(1, 'Nie ma czego dodać.')
+    .max(MAX_PASTE, `Najwyżej ${MAX_PASTE} słówek naraz.`),
+  category: wordSchema.shape.category,
+});
+
+/**
+ * Admin adds several pasted words at once. Inserted last-first, so the list (newest first) shows
+ * them at the top in the order they were pasted. RLS ("words: admins manage") re-checks.
+ */
+export async function addWords(
+  studentId: string,
+  words: PastedWord[],
+  category: string,
+): Promise<{ error?: string; added?: number }> {
+  await requireAdmin();
+  const parsed = pastedSchema.safeParse({ studentId, words, category });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('words').insert(
+    parsed.data.words.toReversed().map((word) => ({
+      student_id: parsed.data.studentId,
+      term: word.term,
+      translation: word.translation,
+      category: parsed.data.category || null,
+    })),
+  );
+  if (error) return { error: 'Nie udało się dodać słówek. Spróbuj ponownie.' };
+
+  revalidatePath(`/admin/uczniowie/${parsed.data.studentId}`);
+  return { added: parsed.data.words.length };
+}
+
+export type WordLanguage = 'en' | 'pl';
+
+/**
+ * Dictionary translations for pasted words without one — up to 3 options each. `from` = the
+ * language Nicole pasted in: English words get Polish meanings, Polish words English ones.
+ */
+export async function fillTranslations(
+  words: string[],
+  from: WordLanguage = 'en',
+): Promise<Record<string, string>> {
+  await requireAdmin();
+  const clean = z.array(z.string().max(120)).max(MAX_PASTE).safeParse(words);
+  if (!clean.success) return {};
+  if (from === 'pl') {
+    const found = await Promise.all(
+      clean.data.map(async (word) => [word, await lookupPolish(word)] as const),
+    );
+    return Object.fromEntries(
+      found
+        .filter(([, options]) => options.length > 0)
+        .map(([word, options]) => [word, options.slice(0, 3).join(' / ')]),
+    );
+  }
+  const meanings = await firstMeanings(clean.data);
+  return Object.fromEntries(
+    [...meanings].map(([term, options]) => [term, options.slice(0, 3).join(' / ')]),
+  );
 }
 
 const wordFields = {
@@ -97,6 +164,13 @@ export async function suggestTranslations(term: string): Promise<Suggestion[]> {
   return senses
     .filter((s) => s.options.length > 0)
     .map((s) => ({ pos: posLabel(s.pos), options: s.options }));
+}
+
+/** English options for a Polish word — "Podpowiedz" when Nicole types in Polish. */
+export async function suggestEnglish(polish: string): Promise<Suggestion[]> {
+  await requireAdmin();
+  const options = await lookupPolish(String(polish ?? '').slice(0, 120));
+  return options.length > 0 ? [{ pos: null, options: options.slice(0, 12) }] : [];
 }
 
 const exerciseSchema = z.object({

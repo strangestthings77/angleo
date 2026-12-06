@@ -53,8 +53,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 }
 
 /**
- * Like getCurrentUser(), but never throws — for public pages that only personalise. Cached per
- * request: the header's account link and admin badge share one session read.
+ * Like getCurrentUser(), but never throws — for pages that only personalise. Cached per request.
  */
 export const getViewer = cache(async (): Promise<CurrentUser | null> => {
   try {
@@ -169,22 +168,6 @@ export async function getStudents(): Promise<StudentListRow[]> {
     approvedAt: p.approved_at,
     mastery: masteryFor(statuses.get(p.id) ?? []),
   }));
-}
-
-/**
- * Sign-ups waiting for approval — for the header badge on every page. 0 for everyone but an
- * admin, and never throws (a public page must render even if the read fails).
- */
-export async function getPendingSignupCount(): Promise<number> {
-  const viewer = await getViewer();
-  if (viewer?.role !== 'admin') return 0;
-  const supabase = await createClient();
-  const { count } = await supabase
-    .from('profiles')
-    .select('id', { count: 'exact', head: true })
-    .eq('role', 'student')
-    .is('approved_at', null);
-  return count ?? 0;
 }
 
 export type StudentDetail = StudentRow & { panel: PanelTabs };

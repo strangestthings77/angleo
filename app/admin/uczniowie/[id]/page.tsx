@@ -10,6 +10,7 @@ import { Heading } from '@/components/text/Heading';
 import { Container } from '@/components/ui/Container';
 import { Tabs } from '@/components/ui/Tabs';
 import { AddWordForm } from '@/components/words/AddWordForm';
+import { PasteWords } from '@/components/words/PasteWords';
 import { WordTable } from '@/components/words/WordTable';
 import { PanelTabSwitches } from '@/components/admin/PanelTabSwitches';
 import { AdminExerciseList } from '@/components/exercises/AdminExerciseList';
@@ -102,10 +103,11 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
                     <SectionEyebrow hidden={!student.panel.words}>Słówka ucznia</SectionEyebrow>
                     <p className="text-sm text-foreground-muted">
                       {words.length === 0
-                        ? 'Brak słówek — dodaj pierwsze w „Dodaj słówko”.'
-                        : 'Kliknij pole, żeby je poprawić. Enter zapisuje, Esc cofa.'}
+                        ? 'Brak słówek — wklej kilka poniżej albo dodaj pierwsze w „Dodaj słówko”.'
+                        : 'Kliknij pole, żeby je poprawić. Enter zapisuje, Esc cofa. Najnowsze są na górze.'}
                     </p>
                   </div>
+                  <PasteWords studentId={student.id} existing={words.map((w) => w.term)} />
                   {words.length > 0 && <WordTable words={words} studentId={student.id} />}
                 </section>
               ),

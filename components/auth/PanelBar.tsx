@@ -3,7 +3,7 @@ import { Eyebrow } from '@/components/text/Eyebrow';
 import { Heading } from '@/components/text/Heading';
 import { Container } from '@/components/ui/Container';
 import type { CurrentUser } from '@/lib/auth';
-import { signOut } from '@/lib/auth-actions';
+import { SignOutButton } from './SignOutButton';
 
 /** Greeting + account actions at the top of the student/admin area. */
 export function PanelBar({ user, area }: { user: CurrentUser; area: 'student' | 'admin' }) {
@@ -39,11 +39,7 @@ export function PanelBar({ user, area }: { user: CurrentUser; area: 'student' | 
               {area === 'admin' ? 'Widok ucznia' : 'Panel administratora'}
             </Link>
           )}
-          <form action={signOut}>
-            <button type="submit" className={link}>
-              Wyloguj
-            </button>
-          </form>
+          <SignOutButton className={link} />
         </div>
       </Container>
     </section>
