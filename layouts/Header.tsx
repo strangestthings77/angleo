@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { PendingSignupsBadge } from '@/components/admin/PendingSignupsBadge';
+import { AccountNavLink, SignedOutAccountLink } from '@/components/auth/AccountNavLink';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
-import { UserIcon } from '@/components/ui/Icon';
 import { site } from '@/content/site';
 import { MobileMenu } from '@/layouts/MobileMenu';
 import { isNavItemVisible } from '@/lib/public-exercises';
@@ -18,7 +18,7 @@ export function Header() {
       <Container className="relative flex h-18 items-center justify-between gap-8">
         <Link href="/" className="flex items-baseline gap-2 text-foreground">
           <span className="font-serif text-3xl tracking-display">{site.name}</span>
-          <span className="hidden text-xs tracking-eyebrow text-foreground-muted uppercase lg:inline">
+          <span className="hidden text-xs tracking-eyebrow text-foreground-muted uppercase xl:inline">
             Business English
           </span>
         </Link>
@@ -40,17 +40,16 @@ export function Header() {
                 </li>
               ))}
             </ul>
-            <Link
-              href={studentNavItem.href}
-              className="inline-flex items-center gap-2 text-sm text-foreground-muted transition-colors duration-200 hover:text-foreground"
-            >
-              <UserIcon />
-              <span className="sr-only lg:not-sr-only">{studentNavItem.label}</span>
-            </Link>
+            <Suspense fallback={<SignedOutAccountLink />}>
+              <AccountNavLink />
+            </Suspense>
             <Button href={site.cta.href} className="h-10 px-5">
               {site.cta.label}
             </Button>
           </nav>
+          <Suspense>
+            <AccountNavLink mobile />
+          </Suspense>
           <MobileMenu items={menuItems} cta={site.cta} />
         </div>
       </Container>

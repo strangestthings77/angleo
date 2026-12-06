@@ -1,5 +1,6 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import { masteryFor, type Mastery } from '@/lib/mastery';
 import type { PanelTabs } from '@/lib/student-area';
 import { createClient } from '@/lib/supabase/server';
@@ -51,14 +52,17 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   };
 }
 
-/** Like getCurrentUser(), but never throws — for public pages that only personalise. */
-export async function getViewer(): Promise<CurrentUser | null> {
+/**
+ * Like getCurrentUser(), but never throws — for public pages that only personalise. Cached per
+ * request: the header's account link and admin badge share one session read.
+ */
+export const getViewer = cache(async (): Promise<CurrentUser | null> => {
   try {
     return await getCurrentUser();
   } catch {
     return null;
   }
-}
+});
 
 export async function requireUser(next = '/panel'): Promise<CurrentUser> {
   const user = await getCurrentUser();

@@ -307,6 +307,12 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   A signed-in visitor on `/logowanie` is sent on by the page (`RedirectIfSignedIn`, same check
   as `/panel`), never by the proxy.
   A failed profile read throws (→ `app/panel/error.tsx`), it never redirects.
+- **Signed in, on every page:** the header's account link (`AccountNavLink`, in `<Suspense>`)
+  becomes a pill — brass initial + "Strefa ucznia" (Nicole: "Panel admina") — linking to `/panel`
+  (`/admin`). Phones: beside the menu button; tablets (md–lg): the initial only, no room for the
+  words; the "Business English" tag by the logo shows from `xl` to make room at `lg`. Signed out:
+  the usual "Strefa ucznia" link. `getViewer()` is `cache()`d per request, so it and
+  `PendingSignupsBadge` share one session read.
 - **One browser = one account.** The session is one cookie per site; to test admin and student
   side by side, use a second browser or a private window.
 - **RLS is the security boundary.** The publishable key is public; every table has RLS on.
