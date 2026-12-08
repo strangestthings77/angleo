@@ -11,7 +11,7 @@ import {
   DICTIONARY_CREDIT_PL_URL,
   DICTIONARY_CREDIT_URL,
 } from '@/lib/dictionary-terms';
-import { MAX_PASTE, parseWordList } from '@/lib/word-paste';
+import { MAX_PASTE, parseWordList, type PastedWord } from '@/lib/word-paste';
 import { LanguagePicker } from './LanguagePicker';
 
 const wordCount = (n: number) => plural(n, ['słówko', 'słówka', 'słówek']);
@@ -61,17 +61,28 @@ export function PasteWords({ studentId, existing }: { studentId: string; existin
   const [from, setFrom] = useState<WordLanguage>('en');
   const copy = LANGUAGE[from];
   const [rows, setRows] = useState<Row[] | null>(null);
+  /** Words past MAX_PASTE — back in the box once the first batch is added. */
+  const [rest, setRest] = useState<PastedWord[]>([]);
   const [message, setMessage] = useState<{ error?: string; notice?: string }>({});
   const [pending, startTransition] = useTransition();
   const known = new Set(existing.map((term) => term.toLowerCase()));
 
   function review() {
-    const words = parseWordList(text);
-    if (words.length === 0) {
+    const all = parseWordList(text);
+    if (all.length === 0) {
       setMessage({ error: 'Wklej słówka oddzielone przecinkiem, średnikiem lub nową linią.' });
       return;
     }
-    setMessage({});
+    const words = all.slice(0, MAX_PASTE);
+    const left = all.slice(MAX_PASTE);
+    setRest(left);
+    setMessage(
+      left.length > 0
+        ? {
+            notice: `Wklejono ${wordCount(all.length)} — naraz dodam ${MAX_PASTE}. Pozostałe ${left.length} wrócą do pola, gdy dodasz te.`,
+          }
+        : {},
+    );
     startTransition(async () => {
       const missing = words.filter((w) => !w.translation).map((w) => w.term);
       const filled = missing.length > 0 ? await fillTranslations(missing, from) : {};
@@ -111,10 +122,15 @@ export function PasteWords({ studentId, existing }: { studentId: string; existin
         return;
       }
       setRows(null);
-      setText('');
+      setText(
+        rest.map((w) => (w.translation ? `${w.term} - ${w.translation}` : w.term)).join('\n'),
+      );
       setMessage({
-        notice: `Dodano ${wordCount(result.added ?? 0)} — są na górze listy.`,
+        notice:
+          `Dodano ${wordCount(result.added ?? 0)} — są na górze listy.` +
+          (rest.length > 0 ? ` W polu zostało ${wordCount(rest.length)} — kliknij „Dalej”.` : ''),
       });
+      setRest([]);
     });
   }
 
@@ -243,7 +259,7 @@ export function PasteWords({ studentId, existing }: { studentId: string; existin
                 {copy.credit.text}
               </a>
             )}
-            <FormMessage error={message.error} />
+            <FormMessage error={message.error} notice={message.notice} />
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"

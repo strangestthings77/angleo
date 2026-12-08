@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth';
-import { firstMeanings, lookupPolish, lookupTerm, posLabel } from '@/lib/dictionary';
+import { firstMeanings, lookupPolish, lookupTerm, polishPages, posLabel } from '@/lib/dictionary';
 import { parseExercise } from '@/lib/exercise';
 import { PANEL_TABS, type PanelTab } from '@/lib/student-area';
 import { MAX_PASTE, type PastedWord } from '@/lib/word-paste';
@@ -80,6 +80,11 @@ export async function addWords(
 
 export type WordLanguage = 'en' | 'pl';
 
+/** Polish words looked up side by side when filling a paste. */
+const POLISH_AT_ONCE = 8;
+/** Most Polish words per paste that get the full (slow) lookup — see fillTranslations. */
+const FULL_POLISH = 50;
+
 /**
  * Dictionary translations for pasted words without one — up to 3 options each. `from` = the
  * language Nicole pasted in: English words get Polish meanings, Polish words English ones.
@@ -92,11 +97,18 @@ export async function fillTranslations(
   const clean = z.array(z.string().max(120)).max(MAX_PASTE).safeParse(words);
   if (!clean.success) return {};
   if (from === 'pl') {
-    const found = await Promise.all(
-      clean.data.map(async (word) => [word, await lookupPolish(word)] as const),
-    );
+    // Up to FULL_POLISH words get the full lookup (page + backwards search, a few at a time).
+    // Bigger pastes take the pages, and the full lookup only for words without one.
+    const pages = clean.data.length > FULL_POLISH ? await polishPages(clean.data) : new Map();
+    const full = clean.data.filter((word) => !pages.has(word)).slice(0, FULL_POLISH);
+    const found = new Map<string, string[]>(pages);
+    for (let i = 0; i < full.length; i += POLISH_AT_ONCE) {
+      const batch = full.slice(i, i + POLISH_AT_ONCE);
+      const options = await Promise.all(batch.map((word) => lookupPolish(word)));
+      batch.forEach((word, j) => found.set(word, options[j] ?? []));
+    }
     return Object.fromEntries(
-      found
+      [...found]
         .filter(([, options]) => options.length > 0)
         .map(([word, options]) => [word, options.slice(0, 3).join(' / ')]),
     );

@@ -7,8 +7,8 @@
 
 export type PastedWord = { term: string; translation: string };
 
-/** Most words one paste adds. */
-export const MAX_PASTE = 50;
+/** Most words one paste adds — the form takes the first ones and says how many it left out. */
+export const MAX_PASTE = 500;
 
 const ENTRY = /[,;\r\n]+/;
 // A dash needs spaces around it — "follow-up" is one word.
@@ -33,5 +33,5 @@ export function parseWordList(text: string): PastedWord[] {
     seen.add(key);
     words.push({ term, translation });
   }
-  return words.slice(0, MAX_PASTE);
+  return words;
 }

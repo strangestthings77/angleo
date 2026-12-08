@@ -280,9 +280,12 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   confirm. The student's rating stays. Stacked rows below `lg`.
   **Pasting many:** "Wklej kilka słówek naraz" (`PasteWords`, above the table): entries split by
   `,` `;` or new lines, translation after " - " / "=" / ":" (`parseWordList()`, `lib/word-paste.ts`,
-  tested; max 50). Missing translations are filled from the dictionary's first meaning (marked "ze
-  słownika"), words already on the list are flagged; Nicole checks, then `addWords()` inserts them
-  last-first so they sit at the top of the list (newest first) in pasted order.
+  tested). Several translations of one word: "deadline - termin / ostateczny termin" (a comma
+  would start a new word). Up to 500 at once (`MAX_PASTE`, was 50); past that the form says so
+  and puts the rest back in the box after adding. Missing translations are filled from the
+  dictionary's first meaning (marked "ze słownika"; English in queries of 100 terms, Polish 8
+  words at a time), words already on the list are flagged; Nicole checks, then `addWords()`
+  inserts them last-first so they sit at the top of the list (newest first) in pasted order.
   **Language:** both forms have "Wpisuję po angielsku / po polsku" (`LanguagePicker`). Polish first →
   Podpowiedz / the paste fill suggest English (`suggestEnglish()`, `fillTranslations(…, 'pl')` →
   `lookupPolish()`); saved the same way either way (`term` = EN, `translation` = PL).

@@ -40,8 +40,8 @@ describe('parseWordList', () => {
     ]);
   });
 
-  it(`stops at ${MAX_PASTE} words`, () => {
-    const text = Array.from({ length: 70 }, (_, i) => `word${i}`).join(', ');
-    expect(parseWordList(text)).toHaveLength(MAX_PASTE);
+  it(`returns every word, even past ${MAX_PASTE} (the form caps and says so)`, () => {
+    const text = Array.from({ length: MAX_PASTE + 20 }, (_, i) => `word${i}`).join(', ');
+    expect(parseWordList(text)).toHaveLength(MAX_PASTE + 20);
   });
 });
