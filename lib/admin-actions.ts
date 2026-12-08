@@ -333,3 +333,18 @@ export async function setPanelTab(id: string, tab: PanelTab, visible: boolean): 
   if (error) throw new Error('Nie udało się zmienić widoczności.');
   revalidatePath(`/admin/uczniowie/${id}`);
 }
+
+/**
+ * Admin removes a student for good: account, words, lessons, exercises, practice log and invite
+ * link (`delete_student()` — students only, never an admin). Back to the student list.
+ */
+export async function deleteStudent(id: string): Promise<{ error: string } | void> {
+  await requireAdmin();
+  const parsed = studentId.safeParse(id);
+  if (!parsed.success) return { error: 'Nieznany uczeń.' };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('delete_student', { p_student: parsed.data });
+  if (error) return { error: 'Nie udało się usunąć ucznia. Spróbuj ponownie.' };
+  revalidatePath('/admin');
+  redirect('/admin');
+}

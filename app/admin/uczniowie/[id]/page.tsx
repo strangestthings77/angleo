@@ -12,6 +12,8 @@ import { Tabs } from '@/components/ui/Tabs';
 import { AddWordForm } from '@/components/words/AddWordForm';
 import { PasteWords } from '@/components/words/PasteWords';
 import { WordTable } from '@/components/words/WordTable';
+import { DeleteStudentButton } from '@/components/admin/DeleteStudentButton';
+import { InviteLink } from '@/components/admin/InviteLink';
 import { PanelTabSwitches } from '@/components/admin/PanelTabSwitches';
 import { AdminExerciseList } from '@/components/exercises/AdminExerciseList';
 import { ExerciseForm } from '@/components/exercises/ExerciseForm';
@@ -19,6 +21,7 @@ import { MainLayout } from '@/layouts/MainLayout';
 import { getStudent, getStudentWords } from '@/lib/auth';
 import { categoryNames } from '@/lib/word-categories';
 import { getStudentExercises } from '@/lib/exercises';
+import { getStudentInvite, isPlaceholderEmail } from '@/lib/invites';
 import { getStudentLessons } from '@/lib/lessons';
 import { buildMetadata } from '@/lib/metadata';
 
@@ -51,10 +54,11 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
   // getStudent() runs requireAdmin() — non-admins are redirected before any data is read.
   const student = await getStudent(id);
   if (!student) notFound();
-  const [words, exercises, lessons] = await Promise.all([
+  const [words, exercises, lessons, invite] = await Promise.all([
     getStudentWords(student.id),
     getStudentExercises(student.id),
     getStudentLessons(student.id),
+    getStudentInvite(student.id),
   ]);
 
   return (
@@ -74,11 +78,20 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
                 {student.name ?? student.email}
               </Heading>
               <p className="text-sm text-foreground-muted">
-                {student.email} · dołączył(a) {dateFormat.format(new Date(student.createdAt))}
+                {isPlaceholderEmail(student.email)
+                  ? 'Bez e-maila — uczeń poda go sam'
+                  : student.email}{' '}
+                · {isPlaceholderEmail(student.email) ? 'konto z' : 'dołączył(a)'}{' '}
+                {dateFormat.format(new Date(student.createdAt))}
               </p>
               <div className="pt-2">
                 <PanelTabSwitches studentId={student.id} panel={student.panel} />
               </div>
+              {invite && invite.state !== 'used' && (
+                <div className="pt-2">
+                  <InviteLink studentId={student.id} name={student.name} invite={invite} />
+                </div>
+              )}
             </div>
             {words.length > 0 && (
               <div className="w-full animate-rise rounded-3xl border border-border bg-surface p-5 rise-step-2 md:w-auto">
@@ -188,6 +201,21 @@ async function StudentDetail({ params }: { params: PageProps<'/admin/uczniowie/[
             },
           ]}
         />
+      </Container>
+
+      <Container className="pb-section">
+        <section className="flex flex-col gap-3 border-t border-border pt-8">
+          <p className="text-xs font-medium tracking-eyebrow text-foreground-muted uppercase">
+            Usuwanie
+          </p>
+          <DeleteStudentButton
+            studentId={student.id}
+            name={student.name ?? student.email}
+            words={words.length}
+            lessons={lessons.length}
+            exercises={exercises.length}
+          />
+        </section>
       </Container>
     </>
   );

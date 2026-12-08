@@ -61,7 +61,7 @@ export default function LoginPage({ searchParams }: PageProps<'/logowanie'>) {
             </>
           ) : (
             <>
-              Nie masz konta? Zakładam je moim uczniom —{' '}
+              Nie masz konta? Dostaniesz ode mnie link, żeby je założyć —{' '}
               <a href={`mailto:${site.contact.email}`} className={footerLink}>
                 napisz do mnie
               </a>

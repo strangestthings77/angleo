@@ -2,11 +2,13 @@
 export const STUDENT_AREA_ENABLED = true;
 
 /**
- * Self sign-up on /rejestracja (name, e-mail, password). A new account waits until Nicole approves
- * it in /admin — until then /panel shows a waiting notice. Off: the form is hidden, and the real
- * lock is Supabase's "Allow new users to sign up" setting (the publishable key is public).
+ * Open self sign-up on /rejestracja (name, e-mail, password, then Nicole approves). **Off since
+ * 2026-12:** accounts start only from Nicole's links — she prepares an account in /admin, the
+ * student opens /zaproszenie/<token> and creates it there (lib/invite-actions.ts). Off: /rejestracja
+ * redirects to /logowanie and the action refuses; the real lock is Supabase's "Allow new users to
+ * sign up" setting (the publishable key is public) — the admin API ignores it, so links still work.
  */
-export const SIGN_UP_ENABLED = true;
+export const SIGN_UP_ENABLED = false;
 
 /**
  * What a student sees in /panel — set per student by Nicole on their admin page

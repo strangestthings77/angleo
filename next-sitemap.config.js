@@ -20,11 +20,12 @@ module.exports = {
     '/reset-hasla',
     '/nowe-haslo',
     '/auth/*',
+    '/zaproszenie/*',
   ],
   robotsTxtOptions: {
     // Previews must never be indexed; production hides only the private areas.
     policies: isPreview
       ? [{ userAgent: '*', disallow: '/' }]
-      : [{ userAgent: '*', allow: '/', disallow: ['/panel', '/admin', '/auth'] }],
+      : [{ userAgent: '*', allow: '/', disallow: ['/panel', '/admin', '/auth', '/zaproszenie'] }],
   },
 };

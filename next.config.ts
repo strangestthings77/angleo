@@ -17,6 +17,10 @@ const renamedPosts: Record<string, string> = {
 };
 
 const nextConfig: NextConfig = {
+  // Dev only: http://127.0.0.1:3000 is a second origin with its own cookies — a student account
+  // beside the admin on localhost, in one browser. Without this, Next blocks its dev scripts there
+  // and nothing hydrates.
+  allowedDevOrigins: ['127.0.0.1'],
   cacheComponents: true,
   partialPrefetching: true,
   images: {

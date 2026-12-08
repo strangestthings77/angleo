@@ -186,9 +186,10 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
 ```
 
 - **Routes:** `/logowanie`, `/rejestracja`, `/reset-hasla`, `/nowe-haslo`, `/panel` (student: exercises + words), `/panel/cwiczenia/[id]`,
-  `/admin` (admin: all students), `/admin/uczniowie/[id]` (one student),
+  `/zaproszenie/[token]` (invited student sets a password), `/admin` (admin: all students), `/admin/uczniowie/[id]` (one student),
   `/admin/uczniowie/[id]/cwiczenia/[exerciseId]` (live view). All `noindex` and excluded from the sitemap.
-- **Sign-up with approval** (`SIGN_UP_ENABLED` in `lib/student-area.ts`): `/rejestracja` (name,
+- **Sign-up with approval** — **off since 2026-12** (`SIGN_UP_ENABLED = false` in `lib/student-area.ts`;
+  accounts start only from Nicole's links, see "Accounts Nicole creates"; kept for re-enabling): `/rejestracja` (name,
   e-mail, password) → Supabase sends the confirmation link → `/auth/callback` → `/panel`, which
   shows `WaitingForApproval` until Nicole approves the account. `profiles.approved_at` (null =
   waiting; migration `20261207120000`, older accounts were set approved); `CurrentUser.approved`.
@@ -198,8 +199,29 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   `approve_student()`, **Odrzuć** → `reject_student()` deletes the account (waiting ones only —
   approved accounts can't be deleted that way). Both are security definer, admin only. Accounts
   Nicole adds in Supabase → Authentication → Users also start as waiting — approve them in
-  `/admin`. Needs Supabase → Authentication → "Allow new users to sign up" **on**.
+  `/admin`. With it off, Supabase → Authentication → "Allow new users to sign up" can be **off** too (the real
+  lock; the admin API behind the links ignores it).
   `STUDENT_AREA_ENABLED` hides sign-in and `/panel`.
+- **Accounts Nicole creates — the only way in** (`AddStudentForm` on `/admin`, `lib/invite-actions.ts`): a name only →
+  `createStudent()` makes an empty account with the secret key (`lib/supabase/admin.ts`): no
+  password, approved at once, and a stand-in e-mail `uczen-<uuid>@konta.angleo.pl` (Supabase needs
+  one; confirmed, so nothing is ever sent; `isPlaceholderEmail()` hides it in the admin UI) — plus a
+  one-time link in `student_invites` (migration `20261208130000`, admin-read only, 30 days). Her
+  page for that student opens, where she adds words. `InviteLink` there (until it's used): copy,
+  "Wyślij e-mailem" (`mailto:` with a ready Polish message, no recipient — the site sends no
+  e-mail), "Nowy link" (old one stops working). The student opens `/zaproszenie/<token>` (public,
+  noindex, outside the sitemap), types **their own e-mail and a password** → `acceptInvite()` sets
+  both on the account (and `profiles.email`), uses up the link, signs in → `/panel`. The e-mail
+  isn't verified (a typo means Nicole fixes it in Supabase). Later sign-ins are `/logowanie`.
+  A taken e-mail is caught by a `profiles.email` check first (Supabase only says "Error updating
+  user"). Setting the sign-in cookie re-renders the page as "link used", so `UsedInvite` sends a
+  signed-in browser on to `/panel` (the form's own redirect is gone by then).
+  `/admin` marks such students "czeka na ucznia". Needs `SUPABASE_SECRET_KEY` (server only) —
+  without it both forms say so.
+- **Removing a student:** "Usuń ucznia" at the bottom of `/admin/uczniowie/[id]`
+  (`DeleteStudentButton`: a second step lists what goes — words, lessons, exercises) →
+  `deleteStudent()` → `delete_student()` (migration `20261208140000`, security definer, admin only,
+  students only) deletes the auth user; everything of theirs cascades. No undo.
 - **Password reset:** "Nie pamiętasz hasła?" on `/logowanie` → `/reset-hasla` (`requestPasswordReset`,
   same answer whether the address exists) → e-mail link → `/auth/callback?next=/nowe-haslo` (a
   failed link goes back to `/reset-hasla?blad=link`) → `/nowe-haslo` (`updatePassword`, typed twice)
@@ -354,14 +376,16 @@ supabase/migrations/               schema as code — profiles (role), is_admin(
   cookie (rotated refresh tokens get lost → signed out), and it made the pill wait ~1–3 s.
   `SignOutButton` clears it on "Wyloguj". Display only — pages still check on the server.
 - **One browser = one account.** The session is one cookie per site; to test admin and student
-  side by side, use a second browser or a private window.
+  side by side in dev, open the student at `http://127.0.0.1:3000` (own cookies; allowed in
+  `allowedDevOrigins`, `next.config.ts` — without it nothing hydrates there), or use a private window.
 - **RLS is the security boundary.** The publishable key is public; every table has RLS on.
   Admin reads go through `public.is_admin()` (security definer — avoids recursive policies).
 - **Cache Components:** anything reading the session lives inside `<Suspense>` (see
   `app/panel/page.tsx`); never call `getCurrentUser()` at a layout's top level.
 - **Schema changes:** add a migration in `supabase/migrations/`, then `pnpm db:push`
   (needs `pnpm exec supabase login` + `pnpm db:link` once per machine).
-- **Env:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- **Env:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
+  (server only — admin API for accounts Nicole creates; Supabase → Project Settings → API Keys).
 - **Email:** Supabase's built-in mailer is rate-limited (testing only). Set custom SMTP in
   Supabase → Auth → SMTP before real students sign up.
 
