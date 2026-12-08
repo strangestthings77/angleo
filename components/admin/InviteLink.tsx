@@ -23,7 +23,7 @@ function mailto(name: string | null, url: string) {
   const body = [
     `Cześć${first ? ` ${first}` : ''}!`,
     '',
-    'Założyłam Ci konto w strefie ucznia Angleo — czekają tam już słówka z naszych lekcji.',
+    'Założyłam Ci konto w strefie ucznia Angleo — czekają tam już materiały z naszych lekcji.',
     '',
     'Kliknij link i załóż konto — wystarczy e-mail i hasło:',
     url,
@@ -85,7 +85,7 @@ export function InviteLink({
         <p className="text-sm text-foreground-muted">
           {expired
             ? 'Utwórz nowy link i wyślij go uczniowi.'
-            : `Wyślij mu ten link — założy z niego konto (e-mail i hasło) i od razu zobaczy słówka. Link działa raz, do ${dateFormat.format(new Date(invite.expiresAt))}.`}
+            : `Wyślij mu ten link — założy z niego konto (e-mail i hasło) i od razu zobaczy wszystko, co dla niego przygotujesz. Link działa raz, do ${dateFormat.format(new Date(invite.expiresAt))}.`}
         </p>
       </div>
 

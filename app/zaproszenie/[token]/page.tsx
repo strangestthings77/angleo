@@ -7,6 +7,7 @@ import { FormMessage } from '@/components/auth/fields';
 import { MainLayout } from '@/layouts/MainLayout';
 import { findInvite } from '@/lib/invites';
 import { buildMetadata } from '@/lib/metadata';
+import { bindShortWords } from '@/lib/typography';
 
 export const metadata = buildMetadata({
   title: 'Zaproszenie – strefa ucznia | Angleo',
@@ -43,10 +44,15 @@ async function Invite({ params }: { params: PageProps<'/zaproszenie/[token]'>['p
   const first = invite.name?.trim().split(/\s+/)[0];
   return (
     <div className="flex flex-col gap-6">
-      <p className="rounded-2xl bg-surface-muted px-5 py-4 text-sm/6 text-foreground">
-        {first ? `Cześć ${first}! ` : 'Cześć! '}Nicole przygotowała dla Ciebie miejsce ze słówkami z
-        lekcji. Załóż konto — tym e-mailem i hasłem będziesz się potem logować.
-      </p>
+      <div className="flex flex-col gap-2 rounded-2xl bg-surface-muted px-5 py-4 text-sm/6 text-foreground">
+        <p className="font-medium">{first ? `Cześć ${first}!` : 'Cześć!'}</p>
+        <p>
+          {bindShortWords(
+            'Przygotowałam dla Ciebie materiały z naszych lekcji. Załóż konto, żeby z nich korzystać.',
+          )}
+        </p>
+        <p className="text-foreground-muted">— Nicole</p>
+      </div>
       <InviteForm token={token} />
     </div>
   );

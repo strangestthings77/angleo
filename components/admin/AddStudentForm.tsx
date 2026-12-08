@@ -26,8 +26,8 @@ export function AddStudentForm() {
           Dodaj <em className="text-accent">ucznia</em>
         </h2>
         <p className="max-w-2xl text-sm text-foreground-muted">
-          Wystarczy imię. Przygotujesz mu słówka i wyślesz link — uczeń założy z niego konto (e-mail
-          i hasło) i od razu zobaczy wszystko, co dla niego masz.
+          Wystarczy imię. Przygotujesz mu materiały i wyślesz link — uczeń założy z niego konto
+          (e-mail i hasło) i od razu zobaczy wszystko, co dla niego masz.
         </p>
       </div>
       <form
